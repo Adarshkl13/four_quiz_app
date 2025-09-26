@@ -1,2 +1,2 @@
-# 4-core-quiz-app
-4 core quiz app
+# four-core-quiz-app
+four core quiz app
