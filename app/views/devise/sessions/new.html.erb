@@ -1,0 +1,48 @@
+<div class="container-fluid min-vh-100 bg-white d-flex">
+  <div class="row g-0 flex-fill">
+    <div class="col-12 col-lg-6 d-flex flex-column justify-content-center align-items-center text-center px-2">
+      <%= image_tag "Group 129.svg", alt: "QuizGrad Logo", class: "main-logo mb-4" %>
+      <h2 class="mb-1">Welcome back!</h2>
+      <p class="mb-4">Please login/Signup to your account.</p>
+
+      <%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "w-100", style: "max-width:400px;" }) do |f| %>
+        <div class="mb-3 text-start">
+          <%= f.label :email, "Email Address", class: "form-label" %>
+          <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "form-control" %>
+        </div>
+
+        <div class="mb-3 text-start">
+          <%= f.label :password, "Password", class: "form-label" %>
+          <%= f.password_field :password, autocomplete: "current-password", class: "form-control" %>
+        </div>
+
+        <% if devise_mapping.rememberable? %>
+          <div class="d-flex justify-content-between align-items-center mb-3 w-100">
+            <div class="form-check m-0">
+              <%= f.check_box :remember_me, class: "form-check-input" %>
+              <%= f.label :remember_me, "Remember Me", class: "form-check-label remember-me-text" %>
+            </div>
+            <%= link_to "Forgot Password?", new_password_path(resource_name), class: "forgot-password-link text-decoration-none" %>
+          </div>
+        <% else %>
+          <div class="text-end mb-3">
+            <%= link_to "Forgot Password?", new_password_path(resource_name), class: "forgot-password-link text-decoration-none" %>
+          </div>
+        <% end %>
+
+        <div class="row g-2">
+          <div class="col-6 d-grid">
+            <%= f.submit "Login", class: "btn btn-warning btn-lg w-100" %>
+          </div>
+          <div class="col-6 d-grid">
+            <%= link_to "Signup", new_registration_path(resource_name), class: "btn btn-outline-warning btn-lg w-100" %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="col-12 col-lg-6 d-flex justify-content-center align-items-center bg-light">
+      <%= image_tag "graduate.svg", alt: "Quiz illustration", class: "img-fluid main-illustration" %>
+    </div>
+  </div>
+</div>

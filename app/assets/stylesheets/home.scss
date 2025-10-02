@@ -1,0 +1,58 @@
+.small-logo {
+  max-height: 70px;
+}
+
+.main-heading {
+  font-weight: 700;
+  font-family: 'Roboto', sans-serif;
+  font-size: 37px;
+  line-height: 1.2;
+}
+
+.sub-heading {
+  color: #666;
+  font-family: 'Roboto', sans-serif;
+  font-size: 1.125rem;
+}
+
+.know-more-link {
+  text-decoration: none;
+  font-size: 1rem;
+}
+
+.arrow-down {
+  font-size: 0.9rem;
+}
+  
+.text-decoration-none {
+  text-decoration: none !important;
+}
+
+.text-dark {
+  color: #5756563f !important; 
+}
+
+.hero-section .main-heading {
+  font-size: 3rem;
+  line-height: 1.4;
+}
+
+.hero-section .sub-heading {
+  font-size: 1.5rem;
+}
+
+.hero-section .hero-image {
+  max-width: 90%;
+}
+
+@media (min-width: 992px) {
+  .hero-section .main-heading {
+    font-size: 4rem;
+  }
+  .hero-section .sub-heading {
+    font-size: 1.75rem;
+  }
+  .hero-section .hero-image {
+    max-width: 100%; /* full width on large screens */
+  }
+}

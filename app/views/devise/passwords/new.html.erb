@@ -1,0 +1,31 @@
+<div class="container-fluid min-vh-100 bg-white d-flex">
+  <div class="row g-0 flex-fill">
+    <div class="col-12 col-lg-6 d-flex flex-column justify-content-center align-items-center text-center px-4">
+      <%= image_tag "Group 129.svg", alt: "QuizGrad Logo", class: "main-logo mb-4" %>
+      <h2 class="mb-1">Forgot Password?</h2>
+      <p class="mb-4">No worries! Enter your email and we'll send you reset instructions.</p>
+
+      <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post, class: "w-100", style: "max-width:400px;" }) do |f| %>
+        <%= render "devise/shared/error_messages", resource: resource %>
+        
+        <div class="mb-4 text-start">
+          <%= f.label :email, "Email Address", class: "form-label" %>
+          <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "form-control" %>
+        </div>
+
+        <div class="row g-2">
+          <div class="col-6 d-grid">
+            <%= f.submit "Send Instructions", class: "btn btn-warning btn-lg w-100" %>
+          </div>
+          <div class="col-6 d-grid">
+            <%= link_to "Back to Login", new_session_path(resource_name), class: "btn btn-outline-warning btn-lg w-100" %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="col-12 col-lg-6 d-flex justify-content-center align-items-center bg-light">
+      <%= image_tag "graduate.svg", alt: "Quiz illustration", class: "img-fluid main-illustration" %>
+    </div>
+  </div>
+</div>

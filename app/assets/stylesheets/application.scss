@@ -1,0 +1,64 @@
+// Import all SCSS files
+@import "bootstrap";
+@import "home";
+
+// Global variables
+$primary-color: #fcbf1b;
+$text-dark: #333;
+$text-light: #666;
+
+// Ensure full height for login page
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+}
+
+// Login page specific styles
+.btn-warning {
+  color: white !important;
+  font-weight: 600;
+}
+
+.remember-me-text {
+  color: #333 !important;
+  font-weight: 500;
+}
+
+.forgot-password-link {
+  color: #555 !important;
+  font-weight: 500;
+  
+  &:hover {
+    color: #555 !important;
+  }
+}
+
+// Flash messages styling
+.alert {
+  max-width: 500px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  border: none;
+  border-radius: 8px;
+  
+  &.alert-success {
+    background-color: #d1edff;
+    color: #0c5460;
+    border-left: 4px solid #0dcaf0;
+  }
+  
+  &.alert-danger {
+    background-color: #f8d7da;
+    color: #721c24;
+    border-left: 4px solid #dc3545;
+  }
+  
+  .btn-close {
+    filter: none;
+  }
+}
+
