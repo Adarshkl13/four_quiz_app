@@ -1,0 +1,94 @@
+<div class="container mt-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8">
+      <!-- Header -->
+      <div class="text-center mb-4">
+        <h1 class="fw-bold mb-3">Your Analytics Dashboard</h1>
+        <p class="text-muted">Track your progress and identify areas for improvement</p>
+      </div>
+
+      <% if @total_attempts == 0 %>
+        <!-- No Data State -->
+        <div class="text-center py-5">
+          <h4 class="mb-3">No Quiz Data Yet</h4>
+          <p class="text-muted mb-4">Start taking quizzes to see your analytics!</p>
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline" do |form| %>
+            <%= form.submit "Start Your First Quiz", class: "btn btn-primary btn-lg fw-bold text-white", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+        </div>
+      <% else %>
+        <!-- Overall Performance -->
+        <div class="row text-center mb-4">
+          <div class="col-md-3 mb-3">
+            <div class="bg-warning rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-trophy text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @overall_score %>%</h3>
+            <small class="text-muted">Overall Score</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-success rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-check-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @correct_attempts %></h3>
+            <small class="text-muted">Correct Answers</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-danger rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-x-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @total_attempts - @correct_attempts %></h3>
+            <small class="text-muted">Incorrect Answers</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-info rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-question-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @total_attempts %></h3>
+            <small class="text-muted">Total Questions</small>
+          </div>
+        </div>
+
+        <!-- Subject-wise Performance -->
+        <div class="card mb-4">
+          <div class="card-header bg-warning text-dark">
+            <h5 class="mb-0 fw-bold">Subject-wise Performance</h5>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <% @subject_analytics.each do |subject, data| %>
+                <div class="col-lg-6 mb-3">
+                  <div class="border rounded p-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <h6 class="fw-bold mb-0"><%= subject %></h6>
+                      <span class="badge bg-<%= data[:percentage] >= 70 ? 'success' : data[:percentage] >= 50 ? 'warning' : 'danger' %> fs-6">
+                        <%= data[:percentage] %>%
+                      </span>
+                    </div>
+                    <div class="progress mb-2" style="height: 8px;">
+                      <div class="progress-bar bg-<%= data[:percentage] >= 70 ? 'success' : data[:percentage] >= 50 ? 'warning' : 'danger' %>" 
+                           style="width: <%= data[:percentage] %>%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between text-muted small">
+                      <span><%= data[:correct] %> correct</span>
+                      <span><%= data[:incorrect] %> incorrect</span>
+                      <span><%= data[:total] %> total</span>
+                    </div>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="text-center mt-4">
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline me-3" do |form| %>
+            <%= form.submit "Take Another Quiz", class: "btn btn-primary btn-lg fw-bold text-white", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+          <%= link_to "Back to Home", root_path, class: "btn btn-outline-secondary btn-lg" %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

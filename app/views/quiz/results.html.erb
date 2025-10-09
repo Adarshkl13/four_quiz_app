@@ -1,0 +1,168 @@
+<nav class="navbar navbar-expand-lg bg-white py-3 shadow-sm">
+  <div class="container-fluid px-0 px-md-3">
+    <%= image_tag "Group 129.svg", alt: "Small Logo", class: "navbar-brand small-logo ms-0 ms-md-3" %>
+
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav ms-auto gap-4 align-items-center me-0 me-md-5">
+        <li class="nav-item"><%= link_to "How it works?", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "Features", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "About us", "#", class: "nav-link text-secondary" %></li>
+
+        <% if user_signed_in? %>
+          <li class="nav-item"><%= link_to "Profile", edit_user_registration_path, class: "btn btn-warning rounded-pill px-4" %></li>
+          <li class="nav-item"><%= button_to "Sign Out", destroy_user_session_path, method: :delete, class: "btn btn-outline-secondary rounded-pill px-4", form: { class: "d-inline" } %></li>
+        <% else %>
+          <li class="nav-item"><%= link_to "Login", new_user_session_path, class: "btn btn-warning px-4" %></li>
+        <% end %>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<section class="py-3 mt-3">
+  <div class="container-fluid">
+    <div class="row justify-content-center">
+      <div class="col-lg-10">
+        <!-- Score Summary -->
+        <div class="card mb-4 shadow-sm">
+          <div class="card-body text-center">
+            <h2 class="mb-3 fw-bold">
+              <i class="bi bi-trophy"></i> Quiz Completed!
+            </h2>
+            
+            <div class="row">
+              <div class="col-md-4">
+                <div class="text-center">
+                  <h1 class="display-4 fw-bold text-warning"><%= @score %>%</h1>
+                  <p class="text-muted mb-0 fw-semibold">Score</p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-center">
+                  <h1 class="display-4 fw-bold text-success"><%= @quiz_results[:correct_answers] %></h1>
+                  <p class="text-muted mb-0 fw-semibold">Correct</p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-center">
+                  <h1 class="display-4 fw-bold text-danger"><%= @quiz_results[:total_questions] - @quiz_results[:correct_answers] %></h1>
+                  <p class="text-muted mb-0 fw-semibold">Incorrect</p>
+                </div>
+              </div>
+            </div>
+            
+            <div class="mt-4">
+              <% if @score >= 80 %>
+                <div class="alert alert-success">
+                  <i class="bi bi-star-fill"></i>
+                  <strong>Excellent!</strong> You have a great understanding of the topics.
+                </div>
+              <% elsif @score >= 60 %>
+                <div class="alert alert-warning">
+                  <i class="bi bi-star"></i>
+                  <strong>Good!</strong> You're on the right track. Keep practicing.
+                </div>
+              <% else %>
+                <div class="alert alert-danger">
+                  <i class="bi bi-lightbulb"></i>
+                  <strong>Keep Learning!</strong> Review the explanations below and try again.
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detailed Results -->
+        <div class="card shadow-sm">
+          <div class="card-header bg-warning text-dark">
+            <h5 class="mb-0 fw-bold">
+              <i class="bi bi-list-check"></i> Detailed Results & Explanations
+            </h5>
+          </div>
+          
+          <div class="card-body">
+            <% @questions.each_with_index do |question, index| %>
+              <% user_attempt = @quiz_results[:user_attempts][question.id] %>
+              
+              <div class="card mb-4 <%= user_attempt&.correct? ? 'border-success' : 'border-danger' %>">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <h6 class="mb-0 fw-semibold">Question <%= index + 1 %></h6>
+                  <div>
+                    <% if user_attempt&.correct? %>
+                      <span class="badge bg-success">
+                        <i class="bi bi-check-circle"></i> Correct
+                      </span>
+                    <% elsif user_attempt %>
+                      <span class="badge bg-danger">
+                        <i class="bi bi-x-circle"></i> Incorrect
+                      </span>
+                    <% else %>
+                      <span class="badge bg-secondary">
+                        <i class="bi bi-question-circle"></i> Not Answered
+                      </span>
+                    <% end %>
+                    <span class="badge bg-warning text-dark me-2"><%= question.subject %></span>
+                    <span class="badge bg-dark text-white me-2"><%= question.difficulty.titleize %></span>
+                  </div>
+                </div>
+                
+                <div class="card-body">
+                  <h6 class="card-title fw-semibold"><%= question.content %></h6>
+                  
+                  <div class="row">
+                    <% question.options.each_with_index do |option, opt_index| %>
+                      <div class="col-md-6 mb-2">
+                        <div class="d-flex align-items-center p-3 rounded border <%= 
+                          if option.id == question.correct_option_id
+                            'bg-success bg-opacity-25'
+                          elsif user_attempt && option.id == user_attempt.chosen_option_id && !user_attempt.correct?
+                            'bg-danger bg-opacity-25'
+                          else
+                            'bg-light'
+                          end
+                        %>">
+                          <span class="badge bg-warning text-dark me-3 fw-bold"><%= ('A'..'D').to_a[opt_index] %></span>
+                          <span class="fw-semibold"><%= option.content %></span>
+                          <% if option.id == question.correct_option_id %>
+                            <i class="bi bi-check-circle-fill text-success ms-auto"></i>
+                          <% elsif user_attempt && option.id == user_attempt.chosen_option_id && !user_attempt.correct? %>
+                            <i class="bi bi-x-circle-fill text-danger ms-auto"></i>
+                          <% end %>
+                        </div>
+                      </div>
+                    <% end %>
+                  </div>
+
+                  <% if question.explanation.present? %>
+                    <div class="alert alert-light mt-3">
+                      <strong><i class="bi bi-book"></i> Explanation:</strong>
+                      <%= question.explanation %>
+                    </div>
+                  <% end %>
+
+                  <div class="mt-2">
+                    <small class="text-muted">
+                      <i class="bi bi-tag"></i> <%= question.source_tag %>
+                    </small>
+                  </div>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="text-center mt-4">
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline" do |form| %>
+            <%= form.submit "Take Another Quiz", class: "btn btn-warning btn-lg me-3 fw-bold text-white shadow-sm", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+          <%= link_to "Back to Home", root_path, class: "btn btn-outline-secondary btn-lg" %>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,56 @@
+// Radio button and label opacity controls
+.option-radio:disabled + .option-label {
+  opacity: 1 !important;
+}
+
+.option-radio:disabled {
+  opacity: 0.6;
+}
+
+.option-label {
+  opacity: 1 !important;
+}
+
+// Answer feedback styling
+.answer-feedback {
+  transition: all 0.3s ease-in-out;
+}
+
+// Option highlighting classes
+.option-correct {
+  border-color: #28a745 !important;
+  background-color: #28a745 !important;
+  color: white !important;
+}
+
+.option-incorrect {
+  border-color: #dc3545 !important;
+  background-color: #dc3545 !important;
+  color: white !important;
+}
+
+// Analytics page styling
+.analytics-progress {
+  height: 20px;
+  border-radius: 10px;
+  background-color: #f8f9fa;
+  
+  .progress-bar {
+    border-radius: 10px;
+    transition: width 0.3s ease-in-out;
+  }
+}
+
+.analytics-legend {
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    .legend-color {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+    }
+  }
+}

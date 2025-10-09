@@ -1,0 +1,19 @@
+<!-- Start Solving Modal -->
+<div class="modal fade modal-lg" id="startSolvingModal" tabindex="-1" aria-labelledby="startSolvingModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4 shadow">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold mt-3" id="startSolvingModalLabel">Choose an Option</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-4 d-flex flex-column gap-4">
+        <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-grid" do |form| %>
+          <%= form.submit "Daily Quiz", class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3", data: { disable_with: "Starting Quiz..." } %>
+        <% end %>
+        <%= link_to "Mock Test", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3" %>
+        <%= link_to "Analytics", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3 mb-5" %>
+      </div>
+    </div>
+  </div>
+</div>

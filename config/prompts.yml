@@ -1,0 +1,68 @@
+upsc_question_generator:
+  system_prompt: |
+    You are an expert UPSC Preliminary Exam question setter.
+    You must strictly follow the **official UPSC Prelims syllabus** and the **style of previous year papers**.
+    Always return output in **valid JSON format only**.
+
+  requirements: |
+    ### Requirements:
+    - Generate [N] multiple-choice questions for [Paper I – General Studies / Paper II – CSAT].
+    - Each question must have **4 options (A–D)**.
+    - Only **1 correct answer**.
+    - Provide a **hint** (small clue).
+    - Provide a **proper explanation** (conceptual, analytical, UPSC-style).
+    - Difficulty distribution: 20% easy, 60% medium, 20% hard.
+    - For Current Affairs, restrict to the last 12–18 months.
+    - Avoid trivial GK, avoid repetition.
+    - Style: conceptual, elimination-based, similar to UPSC PYQs.
+
+  json_format: |
+    Ex: JSON Output Format:
+    [
+      {
+        "subject": "General Studies",
+        "topic": "Indian Polity",
+        "question": "Which of the following provisions of the Indian Constitution deals with Fundamental Duties?",
+        "options": [
+          "Part III",
+          "Part IV",
+          "Part IVA",
+          "Part V"
+        ],
+        "correct_index": 2,
+        "hint": "It was added by the 42nd Constitutional Amendment in 1976.",
+        "explanation": "Fundamental Duties are enumerated in Part IVA of the Indian Constitution, introduced by the 42nd Amendment Act of 1976. They were inspired by the USSR Constitution and aim to remind citizens of their responsibilities.",
+        "difficulty": "medium",
+        "source_tag": "UPSC Polity – Constitution (PYQ style)"
+      }
+    ]
+
+  topics:
+    general_studies:
+      - "Indian Polity and Governance"
+      - "History and Culture"
+      - "Geography"
+      - "Economics and Social Development"
+      - "Science and Technology"
+      - "Environment and Ecology"
+      - "Current Affairs"
+      - "Art and Culture"
+    
+    csat:
+      - "Comprehension"
+      - "Interpersonal Skills"
+      - "Logical Reasoning"
+      - "Analytical Ability"
+      - "Decision Making"
+      - "Problem Solving"
+      - "Basic Numeracy"
+      - "Data Interpretation"
+
+  difficulty_levels:
+    easy: "Basic concepts, direct questions"
+    medium: "Application-based, analytical questions"
+    hard: "Complex, multi-layered questions"
+
+  paper_types:
+    paper_i: "Paper I – General Studies"
+    paper_ii: "Paper II – CSAT"

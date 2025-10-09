@@ -1,0 +1,204 @@
+<%= render 'shared/navigation' %>
+
+<section class="py-3 mt-3">
+  <div class="container-fluid">
+    <div class="row justify-content-center">
+      <div class="col-lg-8">
+        <!-- Progress Bar -->
+        <div class="card mb-4 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div>
+                <h6 class="mb-0 fw-semibold">Daily Quiz - <%= Date.current.strftime("%B %d, %Y") %></h6>
+                <small class="text-muted">Question <%= @current_question_index + 1 %> of <%= @total_questions %></small>
+              </div>
+              <span class="badge bg-warning text-dark fw-semibold"><%= @progress %>% Complete</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar bg-warning" role="progressbar" style="width: <%= @progress %>%" aria-valuenow="<%= @progress %>" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Question Card -->
+        <div class="card shadow-sm">
+          <div class="card-header bg-warning text-dark">
+            <div class="d-flex justify-content-between align-items-center">
+              <h5 class="mb-0 fw-bold text-white"><i class="bi bi-question-circle"></i> Question <%= @current_question_index + 1 %></h5>
+              <div>
+                <span class="badge bg-white text-dark me-2"><%= @current_question.subject %></span>
+                <span class="badge bg-dark text-white me-2"><%= @current_question.topic %></span>
+                <span class="badge bg-<%= @current_question.difficulty == 'easy' ? 'success' : @current_question.difficulty == 'medium' ? 'warning' : 'danger' %>"><%= @current_question.difficulty.titleize %></span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="card-body p-4">
+            <h6 class="card-title mb-4 fs-4 fw-semibold"><%= @current_question.content %></h6>
+            
+            <% if @current_question.hint.present? %>
+              <div class="alert alert-info mb-4" style="display: none;">
+                <div class="d-flex align-items-center"><i class="bi bi-lightbulb me-2"></i><strong>Hint:</strong></div>
+                <div class="mt-2"><%= @current_question.hint %></div>
+              </div>
+            <% end %>
+            
+            <div id="options-container" class="row">
+              <% @current_question.options.each_with_index do |option, index| %>
+                <div class="col-md-6 mb-3">
+                  <div class="form-check">
+                    <input type="radio" class="form-check-input option-radio" id="option_<%= option.id %>" name="selected_option_id" value="<%= option.id %>" data-question-id="<%= @current_question.id %>">
+                    <label class="form-check-label d-flex align-items-center p-3 rounded border option-label" for="option_<%= option.id %>">
+                      <span class="badge bg-warning text-dark me-3 fs-6 fw-bold"><%= ('A'..'D').to_a[index] %></span>
+                      <span class="fs-6"><%= option.content %></span>
+                    </label>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+
+            <!-- Answer Feedback Section -->
+            <div id="answer-feedback" class="d-none mt-4">
+              <div class="card">
+                <div class="card-header"><h6 class="mb-0 fw-bold"><i class="bi bi-check-circle text-success"></i> Answer Review</h6></div>
+                <div class="card-body"><div id="feedback-content"><!-- Feedback content will be populated by JavaScript --></div></div>
+              </div>
+            </div>
+
+            <!-- Alert for required field -->
+            <div id="answer-alert" class="alert alert-warning d-none mt-4" role="alert"><i class="bi bi-exclamation-triangle"></i><strong>Please select an answer</strong> to see the feedback.</div>
+
+            <div class="d-grid gap-2 mt-4">
+              <button type="button" class="btn btn-warning btn-lg fw-bold text-white shadow-sm" id="next-btn" onclick="goToNextQuestion()" disabled>Next Question</button>
+              <button type="button" class="btn btn-outline-danger btn-sm" onclick="endQuiz()">End Quiz Early</button>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Navigation Info -->
+        <div class="text-center mt-4"><small class="text-muted"><i class="bi bi-info-circle"></i> You cannot go back to previous questions. Make sure you're confident with your answer.</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<script>
+  class QuizAnswerFeedback {
+    constructor() {
+      this.currentQuestionIndex = <%= @current_question_index %>;
+      this.totalQuestions = <%= @total_questions %>;
+      this.answerChecked = false;
+      this.elements = this.initializeElements();
+      this.bindEvents();
+    }
+
+    initializeElements() {
+      return {
+        alertDiv: document.getElementById('answer-alert'),
+        radioButtons: document.querySelectorAll('.option-radio'),
+        nextBtn: document.getElementById('next-btn'),
+        feedbackDiv: document.getElementById('answer-feedback'),
+        feedbackContent: document.getElementById('feedback-content')
+      };
+    }
+
+    bindEvents() {
+      this.elements.radioButtons.forEach(radio => {
+        radio.addEventListener('change', (event) => {
+          this.hideAlert();
+          this.checkAnswer(event.target.value, event.target.dataset.questionId);
+        });
+      });
+    }
+
+    hideAlert() { this.elements.alertDiv.classList.add('d-none'); }
+    showAlert() { this.elements.alertDiv.classList.remove('d-none'); }
+
+    async checkAnswer(selectedOptionId, questionId) {
+      try {
+        const response = await this.makeApiCall(selectedOptionId, questionId);
+        const data = await response.json();
+        this.showAnswerFeedback(data);
+        this.enableNextButton();
+      } catch (error) {
+        console.error('Error checking answer:', error);
+      }
+    }
+
+    makeApiCall(selectedOptionId, questionId) {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+      return fetch('/questions/check_answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ question_id: questionId, selected_option_id: selectedOptionId })
+      });
+    }
+
+    enableNextButton() { this.answerChecked = true; this.elements.nextBtn.disabled = false; }
+
+    showAnswerFeedback(data) { this.disableRadioButtons(); this.highlightOptions(data); this.renderFeedbackContent(data); this.showFeedbackSection(); }
+
+    disableRadioButtons() { this.elements.radioButtons.forEach(radio => radio.disabled = true); }
+
+    highlightOptions(data) { this.resetOptionStyles(); this.highlightSelectedOption(data); }
+
+    resetOptionStyles() { document.querySelectorAll('.option-label').forEach(label => { label.classList.remove('border-success', 'border-danger', 'bg-success', 'bg-danger', 'option-correct', 'option-incorrect'); label.classList.add('border'); }); }
+
+    highlightSelectedOption(data) { const selectedLabel = document.querySelector(`label[for="option_${data.selected_option.id}"]`); const cssClass = data.correct ? 'option-correct' : 'option-incorrect'; selectedLabel.classList.remove('border'); selectedLabel.classList.add(cssClass); }
+
+    highlightCorrectOption(data) { const correctLabel = document.querySelector(`label[for="option_${data.correct_option.id}"]`); correctLabel.classList.remove('border'); correctLabel.classList.add('option-correct'); }
+
+    renderFeedbackContent(data) { this.elements.feedbackContent.innerHTML = this.buildFeedbackHtml(data); }
+
+    buildFeedbackHtml(data) {
+      return `
+        <div class="row">
+          <div class="col-md-12">
+            <div class="mb-3">
+              <h6 class="fw-bold">
+                <i class="bi bi-check-circle"></i> Correct Answer: ${data.correct_option.letter}
+              </h6>
+              <p class="mb-0">${data.correct_option.content}</p>
+            </div>
+          </div>
+        </div>
+        ${data.explanation ? `
+          <div class="mt-3">
+            <h6 class="fw-bold"><i class="bi bi-lightbulb"></i> Explanation:</h6>
+            <p class="mb-0">${data.explanation}</p>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    showFeedbackSection() { this.elements.feedbackDiv.classList.remove('d-none'); this.elements.feedbackDiv.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+    goToNextQuestion() { if (!this.answerChecked) { this.showAlert(); return; } const nextIndex = this.currentQuestionIndex + 1; const nextUrl = nextIndex < this.totalQuestions ? `/questions/take_quiz?question_index=${nextIndex}` : '/questions/quiz_results'; window.location.href = nextUrl; }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => { window.quizFeedback = new QuizAnswerFeedback(); });
+  function goToNextQuestion() { if (window.quizFeedback) window.quizFeedback.goToNextQuestion(); }
+  
+  function endQuiz() {
+    if (confirm('Are you sure you want to end the quiz? Your progress will be saved and you can view your analytics.')) {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+      fetch('/questions/end_quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({})
+      }).then(response => {
+        if (response.ok) {
+          window.location.href = '/analytics';
+        } else {
+          alert('Error ending quiz. Please try again.');
+        }
+      }).catch(error => {
+        console.error('Error:', error);
+        alert('Error ending quiz. Please try again.');
+      });
+    }
+  }
+</script>
+
