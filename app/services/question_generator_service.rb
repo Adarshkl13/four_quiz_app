@@ -73,6 +73,8 @@ class QuestionGeneratorService
     uri = URI(@base_url)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE if Rails.env.development?
+
 
     http.read_timeout = 120
     http.open_timeout = 30
@@ -101,7 +103,7 @@ class QuestionGeneratorService
     end
 
     JSON.parse(response.body)
-  rescue Net::ReadTimeout, Net::TimeoutError => e
+  rescue Net::ReadTimeout, Timeout::Error => e
     Rails.logger.error "OpenAI API timeout: #{e.message}"
     raise e
   rescue JSON::ParserError => e

@@ -1,0 +1,2229 @@
+app/controllers/analytics_controller.rb
+
+class AnalyticsController < ApplicationController
+  before_action :authenticate_user!
+
+  def latest_attempt_analytics
+    today_start = Time.zone.now.beginning_of_day
+
+    @user_attempts = current_user.user_attempts
+                                  .includes(:question, :chosen_option)
+                                  .where('created_at >= ?', today_start)
+                                  .order(created_at: :desc)
+    
+    if @user_attempts.empty?
+      flash[:notice] = "No quiz attempts found for today."
+      redirect_to root_path and return
+    end
+
+    @total_attempts = @user_attempts.count
+    @correct_attempts = @user_attempts.count(&:correct?)
+    @overall_score = (@correct_attempts.to_f / @total_attempts * 100).round
+
+    @topic_analytics = {}
+    @user_attempts.group_by { |attempt| attempt.question.topic }.each do |topic, attempts|
+      topic_correct = attempts.count(&:correct?)
+      topic_total = attempts.count
+      topic_percentage = (topic_correct.to_f / topic_total * 100).round
+      
+      @topic_analytics[topic] = {
+        correct: topic_correct,
+        incorrect: topic_total - topic_correct,
+        total: topic_total,
+        percentage: topic_percentage
+      }
+    end
+  end
+end
+
+
+app/controllers/application_controller.rb
+
+class ApplicationController < ActionController::Base
+  # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
+  allow_browser versions: :modern
+end
+
+
+
+app/controllers/home_controller.rb
+# frozen_string_literal: true
+
+class HomeController < ApplicationController
+  def index
+    # This will render the header page
+  end
+end
+
+
+
+
+
+app/controllers/questions_controller.rb
+
+class QuestionsController < ApplicationController
+  before_action :authenticate_user!, only: [:start_daily_quiz, :take_quiz, :check_answer, :quiz_results]
+  skip_before_action :verify_authenticity_token, only: [:start_daily_quiz, :check_answer]
+
+  def start_daily_quiz
+    begin
+      # 1) limit: 5 attempts/day
+      current_user.reset_daily_quiz_if_new_day!
+      if current_user.daily_quiz_attempts.to_i >= 5
+        flash[:alert] = "You’ve already taken today’s Daily Quiz 5 times. Please come back tomorrow."
+        redirect_to root_path and return
+      end
+
+      # 2) load today's questions (fixed order)
+      today_start = Date.current.beginning_of_day
+      today_end   = Date.current.end_of_day
+      todays_questions = Question.where(created_at: today_start..today_end).order(:id)
+
+      if todays_questions.blank?
+        flash[:error] = "No questions available for today. Please run 'rails questions:generate_bulk' first."
+        redirect_to root_path and return
+      end
+
+      ids = todays_questions.pluck(:id)
+
+      # 3) store quiz state in session (fixed sequence)
+      session[:quiz_question_ids] = ids
+      session[:quiz_count]        = ids.size
+      session[:quiz_started_at]   = Time.current.to_i
+      session[:quiz_date]         = Date.current.to_s
+      session[:quiz_completed]    = false
+
+      # 4) increment attempt counter
+      current_user.increment_daily_attempts!
+
+      flash[:success] = "Daily quiz started! (Attempt ##{current_user.daily_quiz_attempts}/5)"
+      redirect_to take_quiz_questions_path(question_index: 0)
+
+    rescue => e
+      Rails.logger.error "start_daily_quiz error: #{e.class} - #{e.message}"
+      flash[:error] = "Unable to start quiz. Please try again later."
+      redirect_to root_path
+    end
+  end
+
+
+  def take_quiz
+    ids = session[:quiz_question_ids]
+    if ids.blank?
+      flash[:error] = "No active quiz found. Please start a new quiz."
+      redirect_to root_path and return
+    end
+
+    if session[:quiz_date] != Date.current.to_s
+      # stale session from previous day
+      session[:quiz_question_ids] = nil
+      session[:quiz_count]        = nil
+      session[:quiz_started_at]   = nil
+      session[:quiz_date]         = nil
+      flash[:error] = "This quiz was from a previous day. Please start a new daily quiz."
+      redirect_to root_path and return
+    end
+
+    @current_question_index = (params[:question_index].presence || 0).to_i
+    @total_questions        = ids.size
+    @progress               = ((@current_question_index + 1).to_f / @total_questions * 100).round
+
+    qid = ids[@current_question_index]
+    @current_question = Question.includes(:options, :correct_option).find_by(id: qid)
+
+    if @current_question.nil?
+      flash[:error] = "No more questions available."
+      redirect_to root_path and return
+    end
+  end
+
+
+
+  def check_answer
+    question_id = params[:question_id].to_i
+    selected_option_id = params[:selected_option_id].to_i
+
+    question = Question.includes(:options, :correct_option).find(question_id)
+    selected_option = question.options.find { |opt| opt.id == selected_option_id }
+    correct_option  = question.correct_option
+    is_correct      = (selected_option_id == correct_option.id)
+
+    user_attempt = current_user.user_attempts.find_or_initialize_by(question_id: question_id)
+    user_attempt.chosen_option_id = selected_option_id
+    user_attempt.save!
+
+    render json: {
+      correct: is_correct,
+      correct_option: {
+        id: correct_option.id,
+        content: correct_option.content,
+        letter: get_option_letter(correct_option, question)
+      },
+      selected_option: {
+        id: selected_option.id,
+        content: selected_option.content,
+        letter: get_option_letter(selected_option, question)
+      },
+      explanation: question.explanation,
+      hint: question.hint
+    }
+  end
+
+
+  def end_quiz
+    quiz_count = session[:quiz_count]
+    
+    if quiz_count.nil?
+      flash[:error] = "No active quiz found to end."
+      redirect_to root_path and return
+    end
+    
+    all_attempts = current_user.user_attempts
+                              .includes(:question, :chosen_option)
+                              .order(created_at: :desc)
+    
+    if all_attempts.empty?
+      recent_attempts = []
+    else
+      most_recent_time = all_attempts.first.created_at
+      
+      recent_attempts = all_attempts.select { |attempt| 
+        attempt.created_at >= (most_recent_time - 2.hours)
+      }
+    end
+    
+    correct_answers = recent_attempts.count(&:correct?)
+    @score = (correct_answers.to_f / recent_attempts.count * 100).round
+    
+    @topic_analytics = {}
+    recent_attempts.group_by { |attempt| attempt.question.subject }.each do |subject, attempts|
+      subject_correct = attempts.count(&:correct?)
+      subject_total = attempts.count
+      subject_percentage = subject_total > 0 ? (subject_correct.to_f / subject_total * 100).round : 0
+      
+      @topic_analytics[subject] = {
+        correct: subject_correct,
+        incorrect: subject_total - subject_correct,
+        total: subject_total,
+        percentage: subject_percentage
+      }
+    end
+    
+    @quiz_results = {
+      score: @score,
+      correct_answers: correct_answers,
+      total_questions: recent_attempts.count,
+      user_attempts: recent_attempts.index_by(&:question_id)
+    }
+    
+    session[:quiz_count] = nil
+    session[:quiz_started_at] = nil
+    session[:quiz_date] = nil
+    
+    redirect_to latest_attempt_analytics_analytics_path
+  end
+
+  def quiz_results
+    quiz_count = session[:quiz_count]
+    
+    if quiz_count.nil?
+      flash[:error] = "No quiz results found."
+      redirect_to root_path and return
+    end
+    
+    today_start = Date.current.beginning_of_day
+    today_end = Date.current.end_of_day
+    @questions = Question.includes(:options, :correct_option)
+                        .where(created_at: today_start..today_end)
+                        .order(:id)
+    
+    user_attempts = current_user.user_attempts
+                                .includes(:chosen_option)
+                                .where(question_id: @questions.map(&:id))
+                                .index_by(&:question_id)
+    
+    correct_answers = user_attempts.values.count(&:correct?)
+    @score = (correct_answers.to_f / quiz_count * 100).round
+    
+    @topic_analytics = {}
+    @questions.group_by(&:subject).each do |subject, subject_questions|
+      subject_attempts = user_attempts.select { |q_id, attempt| subject_questions.map(&:id).include?(q_id) }
+      subject_correct = subject_attempts.values.count(&:correct?)
+      subject_total = subject_questions.count
+      subject_percentage = subject_total > 0 ? (subject_correct.to_f / subject_total * 100).round : 0
+      
+      @topic_analytics[subject] = {
+        correct: subject_correct,
+        incorrect: subject_total - subject_correct,
+        total: subject_total,
+        percentage: subject_percentage
+      }
+    end
+    
+    @quiz_results = {
+      score: @score,
+      correct_answers: correct_answers,
+      total_questions: quiz_count,
+      user_attempts: user_attempts
+    }
+    
+    session[:quiz_count] = nil
+    session[:quiz_date] = nil
+  end
+
+  private
+
+  def get_option_letter(option, question)
+    option_index = question.options.order(:id).index(option)
+    ('A'..'D').to_a[option_index]
+  end
+end
+
+
+
+
+
+
+app/controllers/quiz_controller.rb
+
+class QuizController < ApplicationController
+  before_action :authenticate_user!, only: [:start, :submit_answer, :results]
+  skip_before_action :verify_authenticity_token, only: [:start]
+
+  def start
+    count = params[:count].to_i
+    paper = params[:paper] || 'Paper I – General Studies'
+    topics = params[:topics]&.split(',')&.map(&:strip) || []
+    
+    count = [count, 1].max
+    count = [count, 20].min
+    
+    api_key = ENV['OPENAI_API_KEY']
+    
+    if api_key.blank?
+      flash[:error] = "OpenAI API key is not configured."
+      redirect_to root_path and return
+    end
+
+    begin
+      service = QuestionGeneratorService.new(api_key)
+      questions = service.generate_questions(
+        count: count,
+        paper: paper,
+        topics: topics
+      )
+      
+      session[:quiz_count] = questions.count
+      session[:quiz_started_at] = Time.current.to_i
+      
+      Rails.logger.info "Quiz started with #{questions.count} questions, redirecting to take quiz"
+      redirect_to quiz_take_path
+      
+    rescue Net::ReadTimeout, Net::TimeoutError => e
+      flash[:error] = "The quiz generation is taking longer than expected. Please try again with fewer questions."
+      Rails.logger.error "Quiz generation timeout: #{e.message}"
+      redirect_to root_path
+    rescue StandardError => e
+      flash[:error] = "Unable to generate quiz at the moment. Please try again later."
+      Rails.logger.error "Quiz generation error: #{e.message}"
+      Rails.logger.error e.backtrace.join("\n")
+      redirect_to root_path
+    end
+  end
+
+  def take
+    Rails.logger.info "Take action called with quiz_count: #{session[:quiz_count]}"
+    
+    quiz_count = session[:quiz_count]
+    
+    if quiz_count.nil?
+      Rails.logger.error "No quiz_count in session, redirecting to root"
+      flash[:error] = "No active quiz found. Please start a new quiz."
+      redirect_to root_path and return
+    end
+    
+    @current_question_index = params[:question_index].to_i || 0
+    
+    @questions = Question.includes(:options, :correct_option)
+                        .order(created_at: :desc)
+                        .limit(quiz_count)
+    
+    @current_question = @questions[@current_question_index]
+    @total_questions = quiz_count
+    @progress = ((@current_question_index + 1).to_f / @total_questions * 100).round
+    
+    if @current_question.nil?
+      Rails.logger.error "No current question found"
+      flash[:error] = "No more questions available."
+      redirect_to root_path and return
+    end
+    
+    Rails.logger.info "Rendering take view with question #{@current_question_index + 1}"
+  end
+
+  def submit_answer
+    quiz_count = session[:quiz_count]
+    
+    if quiz_count.nil?
+      flash[:error] = "No active quiz found."
+      redirect_to root_path and return
+    end
+    
+    question_id = params[:question_id].to_i
+    selected_option_id = params[:selected_option_id].to_i
+    
+    user_attempt = current_user.user_attempts.find_or_initialize_by(question_id: question_id)
+    user_attempt.chosen_option_id = selected_option_id
+    user_attempt.save!
+    
+    @current_question_index = params[:question_index].to_i || 0
+    next_index = @current_question_index + 1
+    
+    if next_index < quiz_count
+      redirect_to quiz_take_path(question_index: next_index)
+    else
+      redirect_to quiz_results_path
+    end
+  end
+
+  def results
+    quiz_count = session[:quiz_count]
+    
+    if quiz_count.nil?
+      flash[:error] = "No quiz results found."
+      redirect_to root_path and return
+    end
+    
+    @questions = Question.includes(:options, :correct_option)
+                        .order(created_at: :desc)
+                        .limit(quiz_count)
+    
+    question_ids = @questions.map(&:id)
+    user_attempts = current_user.user_attempts
+                                .includes(:chosen_option)
+                                .where(question_id: question_ids)
+                                .index_by(&:question_id)
+    
+    correct_answers = user_attempts.values.count(&:correct?)
+    @score = (correct_answers.to_f / quiz_count * 100).round
+    
+    @grade = case @score
+    when 90..100 then 'A+'
+    when 80..89 then 'A'
+    when 70..79 then 'B+'
+    when 60..69 then 'B'
+    when 50..59 then 'C'
+    else 'F'
+    end
+    
+    @quiz_results = {
+      score: @score,
+      correct_answers: correct_answers,
+      total_questions: quiz_count,
+      user_attempts: user_attempts
+    }
+    
+    session[:quiz_count] = nil
+  end
+
+  private
+
+  def quiz_params
+    params.permit(:count, :paper, :topics, :question_id, :selected_option_id, :question_index)
+  end
+end
+
+
+
+
+
+
+
+app/javascript/application.js
+
+// Configure your import map in config/importmap.rb. Read more: https://github.com/rails/importmap-rails
+
+// Import Bootstrap
+import "bootstrap"
+
+// Auto-dismiss flash messages after 5 seconds
+document.addEventListener('DOMContentLoaded', function() {
+  const alerts = document.querySelectorAll('.alert');
+  
+  alerts.forEach(function(alert) {
+    setTimeout(function() {
+      const bsAlert = new bootstrap.Alert(alert);
+      bsAlert.close();
+    }, 5000);
+  });
+});
+
+
+
+
+app/models/application_record.rb
+class ApplicationRecord < ActiveRecord::Base
+  primary_abstract_class
+end
+
+
+
+app/models/option.rb
+
+class Option < ApplicationRecord
+  belongs_to :question
+  has_many :user_attempts, foreign_key: :chosen_option_id
+
+  validates :content, presence: true
+end
+
+
+
+app/models/question.rb
+class Question < ApplicationRecord
+  has_many :options, dependent: :destroy
+  belongs_to :correct_option, class_name: "Option", optional: true
+
+  has_many :user_attempts, dependent: :destroy
+  has_many :users, through: :user_attempts
+
+  def add_option(content:, correct: false)
+    option = options.create!(content: content)
+    update!(correct_option: option) if correct
+    option
+  end
+end
+
+
+
+
+
+app/models/user_attempt.rb
+
+class UserAttempt < ApplicationRecord
+  belongs_to :user
+  belongs_to :question
+  belongs_to :chosen_option, class_name: "Option"
+
+  def correct?
+    question.correct_option_id == chosen_option_id
+  end
+end
+
+
+
+
+app/models/user.rb
+
+class User < ApplicationRecord
+  # Include default devise modules. Others available are:
+  # :confirmable, :lockable, :timeoutable, :trackable and :omniauthable
+  devise :database_authenticatable, :registerable,
+         :recoverable, :rememberable, :validatable
+  has_many :user_attempts, dependent: :destroy
+  has_many :attempted_questions, through: :user_attempts, source: :question
+end
+
+
+
+
+
+app/assets/stylesheets/application.scss
+
+// Import all SCSS files
+@import "bootstrap";
+@import "home";
+@import "quiz";
+
+// Global variables
+$primary-color: #fcbf1b;
+$text-dark: #333;
+$text-light: #666;
+
+// Ensure full height for login page
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+}
+
+// Login page specific styles
+.btn-warning {
+  color: white !important;
+  font-weight: 600;
+}
+
+.remember-me-text {
+  color: #333 !important;
+  font-weight: 500;
+}
+
+.forgot-password-link {
+  color: #555 !important;
+  font-weight: 500;
+  
+  &:hover {
+    color: #555 !important;
+  }
+}
+
+// Flash messages styling
+.alert {
+  max-width: 500px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  border: none;
+  border-radius: 8px;
+  
+  &.alert-success {
+    background-color: #d1edff;
+    color: #0c5460;
+    border-left: 4px solid #0dcaf0;
+  }
+  
+  &.alert-danger {
+    background-color: #f8d7da;
+    color: #721c24;
+    border-left: 4px solid #dc3545;
+  }
+  
+  .btn-close {
+    filter: none;
+  }
+}
+
+
+
+
+
+app/assets/stylesheets/home.scss
+
+.small-logo {
+  max-height: 70px;
+}
+
+.main-heading {
+  font-weight: 700;
+  font-family: 'Roboto', sans-serif;
+  font-size: 37px;
+  line-height: 1.2;
+}
+
+.sub-heading {
+  color: #666;
+  font-family: 'Roboto', sans-serif;
+  font-size: 1.125rem;
+}
+
+.know-more-link {
+  text-decoration: none;
+  font-size: 1rem;
+}
+
+.arrow-down {
+  font-size: 0.9rem;
+}
+  
+.text-decoration-none {
+  text-decoration: none !important;
+}
+
+.text-dark {
+  color: #5756563f !important; 
+}
+
+.hero-section .main-heading {
+  font-size: 3rem;
+  line-height: 1.4;
+}
+
+.hero-section .sub-heading {
+  font-size: 1.5rem;
+}
+
+.hero-section .hero-image {
+  max-width: 90%;
+}
+
+@media (min-width: 992px) {
+  .hero-section .main-heading {
+    font-size: 4rem;
+  }
+  .hero-section .sub-heading {
+    font-size: 1.75rem;
+  }
+  .hero-section .hero-image {
+    max-width: 100%; /* full width on large screens */
+  }
+}
+
+
+
+app/assets/stylesheets/quiz.scss
+
+// Radio button and label opacity controls
+.option-radio:disabled + .option-label {
+  opacity: 1 !important;
+}
+
+.option-radio:disabled {
+  opacity: 0.6;
+}
+
+.option-label {
+  opacity: 1 !important;
+}
+
+// Answer feedback styling
+.answer-feedback {
+  transition: all 0.3s ease-in-out;
+}
+
+// Option highlighting classes
+.option-correct {
+  border-color: #28a745 !important;
+  background-color: #28a745 !important;
+  color: white !important;
+}
+
+.option-incorrect {
+  border-color: #dc3545 !important;
+  background-color: #dc3545 !important;
+  color: white !important;
+}
+
+// Analytics page styling
+.analytics-progress {
+  height: 20px;
+  border-radius: 10px;
+  background-color: #f8f9fa;
+  
+  .progress-bar {
+    border-radius: 10px;
+    transition: width 0.3s ease-in-out;
+  }
+}
+
+.analytics-legend {
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    .legend-color {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+    }
+  }
+}
+
+
+
+
+app/services/question_generator_service.rb
+
+class QuestionGeneratorService
+  require 'net/http'
+  require 'json'
+  require 'uri'
+  require 'yaml'
+
+  def initialize(api_key)
+    @api_key = api_key
+    @base_url = 'https://api.openai.com/v1/chat/completions'
+  end
+
+  def generate_questions(count: 5, paper: 'Paper I – General Studies', topics: [])
+    prompt = build_prompt(count, paper, topics)
+
+    response = call_openai_api(prompt)
+
+    if response['error']
+      raise StandardError, "OpenAI API Error: #{response['error']['message']}"
+    end
+
+    content = response['choices'][0]['message']['content']
+    parse_and_save_questions(content)
+  end
+
+  private
+
+  def build_prompt(count, paper, topics)
+    prompts_config = load_prompts['upsc_question_generator']
+    
+    topics_text = topics.any? ? "Focus on these topics: #{topics.join(', ')}." : ""
+
+    count_str  = count.to_s.force_encoding('UTF-8')
+    paper_str  = paper.to_s.force_encoding('UTF-8')
+    topics_str = topics_text.to_s.force_encoding('UTF-8')
+
+    prompt = <<~PROMPT
+      #{prompts_config['system_prompt'].strip}
+
+      Generate #{count_str} multiple-choice questions for #{paper_str}.
+      #{topics_str}
+
+      #{prompts_config['requirements'].strip}
+
+      #{prompts_config['json_format'].strip}
+    PROMPT
+
+    prompt.force_encoding('UTF-8')
+  end
+
+  def self.available_topics(paper_type = 'general_studies')
+    prompts = YAML.load_file(Rails.root.join('config', 'prompts.yml'))
+    prompts['upsc_question_generator']['topics'][paper_type] || []
+  end
+
+  def self.available_papers
+    prompts = YAML.load_file(Rails.root.join('config', 'prompts.yml'))
+    prompts['upsc_question_generator']['paper_types']
+  end
+
+  def load_prompts
+    prompts = YAML.load_file(Rails.root.join('config', 'prompts.yml'))
+    prompts.each do |key, value|
+      if value.is_a?(Hash)
+        value.each do |k, v|
+          value[k] = v.force_encoding('UTF-8') if v.is_a?(String)
+        end
+      end
+    end
+    prompts
+  end
+
+  def call_openai_api(prompt)
+    uri = URI(@base_url)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE if Rails.env.development?
+
+
+    http.read_timeout = 120
+    http.open_timeout = 30
+
+    request = Net::HTTP::Post.new(uri)
+    request['Authorization'] = "Bearer #{@api_key}"
+    request['Content-Type'] = 'application/json'
+
+    request.body = {
+      model: 'gpt-4.1',
+      messages: [
+        {
+          role: 'user',
+          content: prompt
+        }
+      ],
+      temperature: 0.7,
+      max_tokens: 30000
+    }.to_json
+
+    response = http.request(request)
+
+    if response.code.to_i >= 400
+      error_data = JSON.parse(response.body) rescue { 'error' => { 'message' => "HTTP #{response.code}" } }
+      raise StandardError, "API Error: #{error_data['error']['message']}"
+    end
+
+    JSON.parse(response.body)
+  rescue Net::ReadTimeout, Timeout::Error => e
+    Rails.logger.error "OpenAI API timeout: #{e.message}"
+    raise e
+  rescue JSON::ParserError => e
+    Rails.logger.error "Invalid JSON response: #{e.message}"
+    raise StandardError, "Invalid response from question generator"
+  end
+
+  def parse_and_save_questions(json_content)
+    clean_json = json_content.gsub(/```json\n?/, '').gsub(/```\n?/, '').strip
+    questions_data = JSON.parse(clean_json)
+
+    saved_questions = []
+
+    questions_data.each do |question_data|
+      begin
+        question = create_question_from_data(question_data)
+        saved_questions << question if question
+      rescue => e
+        Rails.logger.error "Error saving question: #{e.message}"
+        Rails.logger.error "Question data: #{question_data}"
+      end
+    end
+
+    saved_questions
+  end
+
+  def create_question_from_data(data)
+    question = Question.create!(
+      content: data['question'].to_s.force_encoding('UTF-8'),
+      subject: data['subject'].to_s.force_encoding('UTF-8'),
+      topic: data['topic'].to_s.force_encoding('UTF-8'),
+      hint: data['hint'].to_s.force_encoding('UTF-8'),
+      explanation: data['explanation'].to_s.force_encoding('UTF-8'),
+      difficulty: data['difficulty'].to_s.force_encoding('UTF-8'),
+      source_tag: data['source_tag'].to_s.force_encoding('UTF-8')
+    )
+
+    options = []
+    data['options'].each do |option_content|
+      options << question.options.create!(
+        content: option_content.to_s.force_encoding('UTF-8')
+      )
+    end
+
+    correct_index = data['correct_index']
+    if correct_index >= 0 && correct_index < options.length
+      question.update!(correct_option: options[correct_index])
+    else
+      raise "Invalid correct_index: #{correct_index}"
+    end
+
+    question
+  end
+end
+
+
+
+
+config/routes.rb
+
+Rails.application.routes.draw do
+  devise_for :users
+  # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
+
+  root "home#index"
+
+  resources :questions, only: [] do
+    collection do
+      post :start_daily_quiz
+      get :take_quiz
+      post :check_answer
+      get :quiz_results
+      post :end_quiz
+    end
+  end
+
+  resources :analytics, only: [] do
+    collection do
+      get :latest_attempt_analytics
+    end
+  end
+  
+  get '/analytics', to: redirect('/analytics/latest_attempt_analytics')
+
+  get "up" => "rails/health#show", as: :rails_health_check
+
+  get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
+  get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
+
+end
+
+
+
+
+
+
+lib/tasks/generate_questions.rake
+
+namespace :questions do
+  desc "Generate and save 400 questions to the database"
+  task generate_bulk: :environment do
+    puts "Starting bulk question generation..."
+    puts "Target: 400 questions"
+    
+    api_key = ENV['OPENAI_API_KEY']
+    
+    if api_key.blank?
+      puts " Error: OPENAI_API_KEY is not configured in .env file"
+      exit 1
+    end
+    
+    service = QuestionGeneratorService.new(api_key)
+    total_questions = 0
+    batch_size = 5
+    total_batches = (10.0 / batch_size).ceil
+    
+    puts " Will generate #{total_batches} batches of #{batch_size} questions each"
+    
+    topics = [
+      "Indian Polity and Governance",
+      "History and Culture", 
+      "Geography",
+      "Economics and Social Development",
+      "Science and Technology",
+      "Environment and Ecology",
+      "Current Affairs",
+      "Art and Culture"
+    ]
+    
+    papers = [
+      "Paper I – General Studies",
+      "Paper II – CSAT"
+    ]
+    
+    begin
+      (1..total_batches).each do |batch_num|
+        puts "\n Generating batch #{batch_num}/#{total_batches}..."
+        
+        current_topic = topics[(batch_num - 1) % topics.length]
+        current_paper = papers[(batch_num - 1) % papers.length]
+        
+        current_batch_size = batch_num == total_batches ? (400 - total_questions) : batch_size
+        
+        puts "Topic: #{current_topic}"
+        puts "Paper: #{current_paper}"
+        puts "Questions: #{current_batch_size}"
+        
+        generated_questions = service.generate_questions(
+          count: current_batch_size,
+          paper: current_paper,
+          topics: [current_topic]
+        )
+        
+        total_questions += generated_questions.count
+        puts "Generated #{generated_questions.count} questions"
+        puts "Total so far: #{total_questions}/400"
+        
+        sleep(2) if batch_num < total_batches
+      end
+      
+      puts "\n Successfully generated #{total_questions} questions!"
+      puts "Question distribution:"
+      
+      Question.group(:subject).count.each do |subject, count|
+        puts "#{subject}: #{count} questions"
+      end
+      
+      Question.group(:topic).count.each do |topic, count|
+        puts "#{topic}: #{count} questions"
+      end
+      
+    rescue => e
+      puts "\n Error during generation: #{e.message}"
+      puts "Generated #{total_questions} questions before error"
+      Rails.logger.error "Bulk question generation error: #{e.message}"
+      Rails.logger.error e.backtrace.join("\n")
+      exit 1
+    end
+  end
+  
+  desc "Clear all existing questions (use with caution!)"
+  task clear_all: :environment do
+    puts "WARNING: This will delete ALL questions from the database!"
+    print "Are you sure? Type 'yes' to confirm: "
+    
+    confirmation = STDIN.gets.chomp
+    if confirmation.downcase == 'yes'
+      Question.destroy_all
+      puts "All questions deleted"
+    else
+      puts "Operation cancelled"
+    end
+  end
+  
+  desc "Show question statistics"
+  task stats: :environment do
+    total_questions = Question.count
+    puts "Question Statistics:"
+    puts "Total questions: #{total_questions}"
+    
+    if total_questions > 0
+      puts "\n By Subject:"
+      Question.group(:subject).count.each do |subject, count|
+        puts "#{subject}: #{count} questions"
+      end
+      
+      puts "\n By Topic:"
+      Question.group(:topic).count.each do |topic, count|
+        puts "#{topic}: #{count} questions"
+      end
+      
+      puts "\n By Difficulty:"
+      Question.group(:difficulty).count.each do |difficulty, count|
+        puts "#{difficulty}: #{count} questions"
+      end
+    end
+  end
+end
+
+
+
+
+db/schema.rb
+
+# This file is auto-generated from the current state of the database. Instead
+# of editing this file, please use the migrations feature of Active Record to
+# incrementally modify your database, and then regenerate this schema definition.
+#
+# This file is the source Rails uses to define your schema when running `bin/rails
+# db:schema:load`. When creating a new database, `bin/rails db:schema:load` tends to
+# be faster and is potentially less error prone than running all of your
+# migrations from scratch. Old migrations may fail to apply correctly if those
+# migrations use external dependencies or application code.
+#
+# It's strongly recommended that you check this file into your version control system.
+
+# This file is auto-generated from the current state of the database. Instead
+# of editing this file, please use the migrations feature of Active Record to
+# incrementally modify your database, and then regenerate this schema definition.
+#
+# This file is the source Rails uses to define your schema when running `bin/rails
+# db:schema:load`. When creating a new database, `bin/rails db:schema:load` tends to
+# be faster and is potentially less error prone than running all of your
+# migrations from scratch. Old migrations may fail to apply correctly if those
+# migrations use external dependencies or application code.
+#
+# It's strongly recommended that you check this file into your version control system.
+
+ActiveRecord::Schema[7.2].define(version: 2025_10_11_101416) do
+  # These are extensions that must be enabled in order to support this database
+  enable_extension "plpgsql"
+
+  create_table "options", force: :cascade do |t|
+    t.bigint "question_id", null: false
+    t.string "content", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["question_id"], name: "index_options_on_question_id"
+  end
+
+  create_table "questions", force: :cascade do |t|
+    t.text "content", null: false
+    t.string "subject"
+    t.string "topic"
+    t.text "hint"
+    t.text "explanation"
+    t.string "difficulty"
+    t.string "source_tag"
+    t.string "question_paper_date"
+    t.string "question_paper_type"
+    t.string "question_paper_year"
+    t.string "question_paper_name"
+    t.string "question_langage_name"
+    t.bigint "correct_option_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["correct_option_id"], name: "index_questions_on_correct_option_id"
+  end
+
+  create_table "user_attempts", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "question_id", null: false
+    t.bigint "chosen_option_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["question_id"], name: "index_user_attempts_on_question_id"
+    t.index ["user_id", "question_id"], name: "index_user_attempts_on_user_id_and_question_id"
+    t.index ["user_id"], name: "index_user_attempts_on_user_id"
+  end
+
+  create_table "users", force: :cascade do |t|
+    t.string "email", default: "", null: false
+    t.string "encrypted_password", default: "", null: false
+    t.string "reset_password_token"
+    t.datetime "reset_password_sent_at"
+    t.datetime "remember_created_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "daily_quiz_attempts", default: 0
+    t.date "daily_quiz_date"
+    t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
+  end
+
+  add_foreign_key "options", "questions"
+  add_foreign_key "user_attempts", "options", column: "chosen_option_id"
+  add_foreign_key "user_attempts", "questions"
+  add_foreign_key "user_attempts", "users"
+end
+
+
+
+
+db/seeds.rb
+
+# This file should ensure the existence of records required to run the application in every environment (production,
+# development, test). The code here should be idempotent so that it can be executed at any point in every environment.
+# The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
+
+users_data = [
+  { email: 'user1@example.com', password: 'password123' },
+  { email: 'user2@example.com', password: 'password123' }
+]
+
+users_data.each do |user_data|
+  user = User.find_or_create_by!(email: user_data[:email]) do |u|
+    u.password = user_data[:password]
+    u.password_confirmation = user_data[:password]
+  end
+  puts "Created user: #{user.email}"
+end
+
+
+
+
+
+app/views/analytics/index.html.erb
+
+
+<div class="container mt-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8">
+      <!-- Header -->
+      <div class="text-center mb-4">
+        <h1 class="fw-bold mb-3">Your Analytics Dashboard</h1>
+        <p class="text-muted">Track your progress and identify areas for improvement</p>
+      </div>
+
+      <% if @total_attempts == 0 %>
+        <!-- No Data State -->
+        <div class="text-center py-5">
+          <h4 class="mb-3">No Quiz Data Yet</h4>
+          <p class="text-muted mb-4">Start taking quizzes to see your analytics!</p>
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline" do |form| %>
+            <%= form.submit "Start Your First Quiz", class: "btn btn-primary btn-lg fw-bold text-white", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+        </div>
+      <% else %>
+        <!-- Overall Performance -->
+        <div class="row text-center mb-4">
+          <div class="col-md-3 mb-3">
+            <div class="bg-warning rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-trophy text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @overall_score %>%</h3>
+            <small class="text-muted">Overall Score</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-success rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-check-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @correct_attempts %></h3>
+            <small class="text-muted">Correct Answers</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-danger rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-x-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @total_attempts - @correct_attempts %></h3>
+            <small class="text-muted">Incorrect Answers</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-info rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-question-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @total_attempts %></h3>
+            <small class="text-muted">Total Questions</small>
+          </div>
+        </div>
+
+        <!-- Subject-wise Performance -->
+        <div class="card mb-4">
+          <div class="card-header bg-warning text-dark">
+            <h5 class="mb-0 fw-bold">Subject-wise Performance</h5>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <% @subject_analytics.each do |subject, data| %>
+                <div class="col-lg-6 mb-3">
+                  <div class="border rounded p-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <h6 class="fw-bold mb-0"><%= subject %></h6>
+                      <span class="badge bg-<%= data[:percentage] >= 70 ? 'success' : data[:percentage] >= 50 ? 'warning' : 'danger' %> fs-6">
+                        <%= data[:percentage] %>%
+                      </span>
+                    </div>
+                    <div class="progress mb-2" style="height: 8px;">
+                      <div class="progress-bar bg-<%= data[:percentage] >= 70 ? 'success' : data[:percentage] >= 50 ? 'warning' : 'danger' %>" 
+                           style="width: <%= data[:percentage] %>%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between text-muted small">
+                      <span><%= data[:correct] %> correct</span>
+                      <span><%= data[:incorrect] %> incorrect</span>
+                      <span><%= data[:total] %> total</span>
+                    </div>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="text-center mt-4">
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline me-3" do |form| %>
+            <%= form.submit "Take Another Quiz", class: "btn btn-primary btn-lg fw-bold text-white", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+          <%= link_to "Back to Home", root_path, class: "btn btn-outline-secondary btn-lg" %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+app/views/analytics/latest_attempt_analytics.html.erb
+
+<div class="container-fluid mt-5 mb-5">
+  <div class="row justify-content-center">
+    <div class="col-md-10">
+      <div class="text-center mb-4">
+        <h1 class="fw-bold mb-3">Today's Analytics Dashboard</h1>
+        <p class="text-muted">Track your progress and identify areas for improvement</p>
+      </div>
+
+      <% if @total_attempts == 0 %>
+        <div class="text-center py-5">
+          <h4 class="mb-3">No Quiz Data Yet</h4>
+          <p class="text-muted mb-4">Start taking quizzes to see your analytics!</p>
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline" do |form| %>
+            <%= form.submit "Start Your First Quiz", class: "btn btn-primary btn-lg fw-bold text-white", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+        </div>
+      <% else %>
+        <div class="row text-center mb-4">
+          <div class="col-md-3 mb-3">
+            <div class="bg-warning rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-trophy text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @overall_score %>%</h3>
+            <small class="text-muted">Overall Score</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-success rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-check-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @correct_attempts %></h3>
+            <small class="text-muted">Correct Answers</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-danger rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-x-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @total_attempts - @correct_attempts %></h3>
+            <small class="text-muted">Incorrect Answers</small>
+          </div>
+          <div class="col-md-3 mb-3">
+            <div class="bg-info rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+              <i class="bi bi-question-circle text-white" style="font-size: 1.5rem;"></i>
+            </div>
+            <h3 class="fw-bold mb-1"><%= @total_attempts %></h3>
+            <small class="text-muted">Total Questions</small>
+          </div>
+        </div>
+
+        <div class="card mb-4">
+          <div class="card-header bg-warning text-white">
+            <h5 class="mb-0 fw-bold">Topic-wise Performance</h5>
+          </div>
+          <div class="card-body">
+            <div class="row">
+              <% @topic_analytics.each do |topic, data| %>
+                <div class="col-lg-6 mb-3">
+                  <div class="border rounded p-3 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <h6 class="fw-bold mb-0"><%= topic %></h6>
+                      <span class="badge bg-<%= data[:percentage] >= 70 ? 'success' : data[:percentage] >= 50 ? 'warning' : 'danger' %> fs-6">
+                        <%= data[:percentage] %>%
+                      </span>
+                    </div>
+                    <div class="progress mb-2" style="height: 8px;">
+                      <div class="progress-bar bg-<%= data[:percentage] >= 70 ? 'success' : data[:percentage] >= 50 ? 'warning' : 'danger' %>" 
+                           style="width: <%= data[:percentage] %>%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between text-muted small">
+                      <span><%= data[:correct] %> correct</span>
+                      <span><%= data[:incorrect] %> incorrect</span>
+                      <span><%= data[:total] %> total</span>
+                    </div>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-center mt-4 mb-5">
+          <%= link_to "Back to Home", root_path, class: "btn btn-warning btn-lg fw-bold text-white" %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+app/views/home/index.html.erb
+
+<%= render 'shared/navigation' %>
+
+<section class="py-3 mt-3 hero-section">
+  <div class="container-fluid">
+    <div class="row align-items-center text-center text-lg-start">
+      <div class="col-lg-6 px-0 px-md-5">
+        <h1 class="main-heading display-3 fw-bold mb-4 ms-0 ms-md-5">
+          Learn <br> new concepts <br> for each question
+        </h1>
+        <p class="sub-heading fs-4 mb-4 ms-0 ms-md-5">
+          We help you prepare for exams and quizzes.
+        </p>
+
+        <div class="d-flex flex-column flex-sm-row align-items-center gap-3 ms-0 ms-md-5">
+          <%= link_to "Start solving", "#",  class: "btn btn-warning btn-lg px-5 py-3 fw-bold text-white shadow-sm", data: { bs_toggle: "modal", bs_target: "#startSolvingModal" } %>
+          <a href="#" class="know-more-link d-flex align-items-center gap-2 text-warning fw-semibold fs-5">
+            <span>Know more</span><i class="bi bi-chevron-down"></i>
+          </a>
+        </div>
+      </div>
+
+      <div class="col-lg-6 px-0 px-md-5">
+        <%= image_tag "hero.png", alt: "Quiz illustration", class: "img-fluid main-illustration hero-image" %>
+      </div>
+    </div>
+  </div>
+</section>
+
+<%= render 'modals/start_solving_modal' %>
+
+
+
+
+app/views/layouts/application.html.erb
+
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <title><%= content_for(:title) || "Core Quiz App" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="mobile-web-app-capable" content="yes">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= yield :head %>
+
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+    <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body>
+    <!-- Flash Messages -->
+    <% if notice %>
+      <div class="alert alert-success alert-dismissible fade show position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 1050;" role="alert">
+        <i class="bi bi-check-circle me-2"></i>
+        <%= notice %>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    <% end %>
+    
+    <% if alert %>
+      <div class="alert alert-danger alert-dismissible fade show position-fixed top-0 start-50 translate-middle-x mt-3" style="z-index: 1050;" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i>
+        <%= alert %>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    <% end %>
+    
+    <%= yield %>
+  </body>
+</html>
+
+
+
+
+app/views/modals/_start_solving_modal.html.erb
+
+<!-- Start Solving Modal -->
+<div class="modal fade modal-lg" id="startSolvingModal" tabindex="-1" aria-labelledby="startSolvingModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content rounded-4 shadow">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold mt-3" id="startSolvingModalLabel">Choose an Option</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-4 d-flex flex-column gap-4">
+        <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-grid" do |form| %>
+          <%= form.submit "Daily Quiz", class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3", data: { disable_with: "Starting Quiz..." } %>
+        <% end %>
+        <%= link_to "Mock Test", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3" %>
+        <%= link_to "Analytics", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3 mb-5" %>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+
+app/views/pwa/manifest.json.erb
+
+{
+  "name": "CoreQuizApp",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
+    {
+      "src": "/icon.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "start_url": "/",
+  "display": "standalone",
+  "scope": "/",
+  "description": "CoreQuizApp.",
+  "theme_color": "red",
+  "background_color": "red"
+}
+
+
+app/views/pwa/service-worker.js
+
+// Add a service worker for processing Web Push notifications:
+//
+// self.addEventListener("push", async (event) => {
+//   const { title, options } = await event.data.json()
+//   event.waitUntil(self.registration.showNotification(title, options))
+// })
+//
+// self.addEventListener("notificationclick", function(event) {
+//   event.notification.close()
+//   event.waitUntil(
+//     clients.matchAll({ type: "window" }).then((clientList) => {
+//       for (let i = 0; i < clientList.length; i++) {
+//         let client = clientList[i]
+//         let clientPath = (new URL(client.url)).pathname
+//
+//         if (clientPath == event.notification.data.path && "focus" in client) {
+//           return client.focus()
+//         }
+//       }
+//
+//       if (clients.openWindow) {
+//         return clients.openWindow(event.notification.data.path)
+//       }
+//     })
+//   )
+// })
+
+
+
+
+app/views/questions/quiz_results.html.erb
+
+
+<div class="container mt-5">
+  <div class="row justify-content-center">
+    <div class="col-md-8">
+      <!-- Title -->
+      <div class="bg-primary text-white p-3 mb-4 rounded">
+        <h5 class="mb-0 text-center">Topic-wise Strength/Weakness</h5>
+      </div>
+      
+      <!-- Progress Bars -->
+      <% @topic_analytics.each do |topic, data| %>
+        <div class="mb-3">
+          <div class="d-flex justify-content-between mb-1">
+            <span><%= topic %></span>
+            <span><%= data[:percentage] %>%</span>
+          </div>
+          <div class="progress" style="height: 8px;">
+            <div class="progress-bar <%= data[:percentage] >= 70 ? 'bg-success' : data[:percentage] >= 50 ? 'bg-warning' : 'bg-danger' %>" 
+                 style="width: <%= data[:percentage] %>%"></div>
+          </div>
+        </div>
+      <% end %>
+      
+      <!-- Legend -->
+      <div class="d-flex justify-content-center gap-4 mt-4">
+        <div class="d-flex align-items-center">
+          <div class="bg-success me-2" style="width: 16px; height: 16px;"></div>
+          <span>Correct</span>
+        </div>
+        <div class="d-flex align-items-center">
+          <div class="bg-danger me-2" style="width: 16px; height: 16px;"></div>
+          <span>Incorrect</span>
+        </div>
+        <div class="d-flex align-items-center">
+          <div class="bg-light border me-2" style="width: 16px; height: 16px;"></div>
+          <span>Disabled</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+
+app/views/questions/take_quiz.html.erb
+
+
+<%= render 'shared/navigation' %>
+
+<section class="py-3 mt-3">
+  <div class="container-fluid">
+    <div class="row justify-content-center">
+      <div class="col-lg-8">
+        <!-- Progress Bar -->
+        <div class="card mb-4 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div>
+                <h6 class="mb-0 fw-semibold">Daily Quiz - <%= Date.current.strftime("%B %d, %Y") %></h6>
+                <small class="text-muted">Question <%= @current_question_index + 1 %> of <%= @total_questions %></small>
+              </div>
+              <span class="badge bg-warning text-dark fw-semibold"><%= @progress %>% Complete</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar bg-warning" role="progressbar" style="width: <%= @progress %>%" aria-valuenow="<%= @progress %>" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Question Card -->
+        <div class="card shadow-sm">
+          <div class="card-header bg-warning text-dark">
+            <div class="d-flex justify-content-between align-items-center">
+              <h5 class="mb-0 fw-bold text-white"><i class="bi bi-question-circle"></i> Question <%= @current_question_index + 1 %></h5>
+              <div>
+                <span class="badge bg-white text-dark me-2"><%= @current_question.subject %></span>
+                <span class="badge bg-dark text-white me-2"><%= @current_question.topic %></span>
+                <span class="badge bg-<%= @current_question.difficulty == 'easy' ? 'success' : @current_question.difficulty == 'medium' ? 'warning' : 'danger' %>"><%= @current_question.difficulty.titleize %></span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="card-body p-4">
+            <h6 class="card-title mb-4 fs-4 fw-semibold"><%= @current_question.content %></h6>
+            
+            <% if @current_question.hint.present? %>
+              <div class="alert alert-info mb-4" style="display: none;">
+                <div class="d-flex align-items-center"><i class="bi bi-lightbulb me-2"></i><strong>Hint:</strong></div>
+                <div class="mt-2"><%= @current_question.hint %></div>
+              </div>
+            <% end %>
+            
+            <div id="options-container" class="row">
+              <% @current_question.options.each_with_index do |option, index| %>
+                <div class="col-md-6 mb-3">
+                  <div class="form-check">
+                    <input type="radio" class="form-check-input option-radio" id="option_<%= option.id %>" name="selected_option_id" value="<%= option.id %>" data-question-id="<%= @current_question.id %>">
+                    <label class="form-check-label d-flex align-items-center p-3 rounded border option-label" for="option_<%= option.id %>">
+                      <span class="badge bg-warning text-dark me-3 fs-6 fw-bold"><%= ('A'..'D').to_a[index] %></span>
+                      <span class="fs-6"><%= option.content %></span>
+                    </label>
+                  </div>
+                </div>
+              <% end %>
+            </div>
+
+            <!-- Answer Feedback Section -->
+            <div id="answer-feedback" class="d-none mt-4">
+              <div class="card">
+                <div class="card-header"><h6 class="mb-0 fw-bold"><i class="bi bi-check-circle text-success"></i> Answer Review</h6></div>
+                <div class="card-body"><div id="feedback-content"><!-- Feedback content will be populated by JavaScript --></div></div>
+              </div>
+            </div>
+
+            <!-- Alert for required field -->
+            <div id="answer-alert" class="alert alert-warning d-none mt-4" role="alert"><i class="bi bi-exclamation-triangle"></i><strong>Please select an answer</strong> to see the feedback.</div>
+
+            <div class="d-grid gap-2 mt-4">
+              <button type="button" class="btn btn-warning btn-lg fw-bold text-white shadow-sm" id="next-btn" onclick="goToNextQuestion()" disabled>Next Question</button>
+              <button type="button" class="btn btn-outline-danger btn-sm" onclick="endQuiz()">End Quiz Early</button>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Navigation Info -->
+        <div class="text-center mt-4"><small class="text-muted"><i class="bi bi-info-circle"></i> You cannot go back to previous questions. Make sure you're confident with your answer.</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<script>
+  class QuizAnswerFeedback {
+    constructor() {
+      this.currentQuestionIndex = <%= @current_question_index %>;
+      this.totalQuestions = <%= @total_questions %>;
+      this.answerChecked = false;
+      this.elements = this.initializeElements();
+      this.bindEvents();
+    }
+
+    initializeElements() {
+      return {
+        alertDiv: document.getElementById('answer-alert'),
+        radioButtons: document.querySelectorAll('.option-radio'),
+        nextBtn: document.getElementById('next-btn'),
+        feedbackDiv: document.getElementById('answer-feedback'),
+        feedbackContent: document.getElementById('feedback-content')
+      };
+    }
+
+    bindEvents() {
+      this.elements.radioButtons.forEach(radio => {
+        radio.addEventListener('change', (event) => {
+          this.hideAlert();
+          this.checkAnswer(event.target.value, event.target.dataset.questionId);
+        });
+      });
+    }
+
+    hideAlert() { this.elements.alertDiv.classList.add('d-none'); }
+    showAlert() { this.elements.alertDiv.classList.remove('d-none'); }
+
+    async checkAnswer(selectedOptionId, questionId) {
+      try {
+        const response = await this.makeApiCall(selectedOptionId, questionId);
+        const data = await response.json();
+        this.showAnswerFeedback(data);
+        this.enableNextButton();
+      } catch (error) {
+        console.error('Error checking answer:', error);
+      }
+    }
+
+    makeApiCall(selectedOptionId, questionId) {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+      return fetch('/questions/check_answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ question_id: questionId, selected_option_id: selectedOptionId })
+      });
+    }
+
+    enableNextButton() { this.answerChecked = true; this.elements.nextBtn.disabled = false; }
+
+    showAnswerFeedback(data) { this.disableRadioButtons(); this.highlightOptions(data); this.renderFeedbackContent(data); this.showFeedbackSection(); }
+
+    disableRadioButtons() { this.elements.radioButtons.forEach(radio => radio.disabled = true); }
+
+    highlightOptions(data) { this.resetOptionStyles(); this.highlightSelectedOption(data); }
+
+    resetOptionStyles() { document.querySelectorAll('.option-label').forEach(label => { label.classList.remove('border-success', 'border-danger', 'bg-success', 'bg-danger', 'option-correct', 'option-incorrect'); label.classList.add('border'); }); }
+
+    highlightSelectedOption(data) { const selectedLabel = document.querySelector(`label[for="option_${data.selected_option.id}"]`); const cssClass = data.correct ? 'option-correct' : 'option-incorrect'; selectedLabel.classList.remove('border'); selectedLabel.classList.add(cssClass); }
+
+    highlightCorrectOption(data) { const correctLabel = document.querySelector(`label[for="option_${data.correct_option.id}"]`); correctLabel.classList.remove('border'); correctLabel.classList.add('option-correct'); }
+
+    renderFeedbackContent(data) { this.elements.feedbackContent.innerHTML = this.buildFeedbackHtml(data); }
+
+    buildFeedbackHtml(data) {
+      return `
+        <div class="row">
+          <div class="col-md-12">
+            <div class="mb-3">
+              <h6 class="fw-bold">
+                <i class="bi bi-check-circle"></i> Correct Answer: ${data.correct_option.letter}
+              </h6>
+              <p class="mb-0">${data.correct_option.content}</p>
+            </div>
+          </div>
+        </div>
+        ${data.explanation ? `
+          <div class="mt-3">
+            <h6 class="fw-bold"><i class="bi bi-lightbulb"></i> Explanation:</h6>
+            <p class="mb-0">${data.explanation}</p>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    showFeedbackSection() { this.elements.feedbackDiv.classList.remove('d-none'); this.elements.feedbackDiv.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+    goToNextQuestion() { if (!this.answerChecked) { this.showAlert(); return; } const nextIndex = this.currentQuestionIndex + 1; const nextUrl = nextIndex < this.totalQuestions ? `/questions/take_quiz?question_index=${nextIndex}` : '/questions/quiz_results'; window.location.href = nextUrl; }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => { window.quizFeedback = new QuizAnswerFeedback(); });
+  function goToNextQuestion() { if (window.quizFeedback) window.quizFeedback.goToNextQuestion(); }
+  
+  function endQuiz() {
+    if (confirm('Are you sure you want to end the quiz? Your progress will be saved and you can view your analytics.')) {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+      fetch('/questions/end_quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({})
+      }).then(response => {
+        if (response.ok) {
+          window.location.href = '/analytics';
+        } else {
+          alert('Error ending quiz. Please try again.');
+        }
+      }).catch(error => {
+        console.error('Error:', error);
+        alert('Error ending quiz. Please try again.');
+      });
+    }
+  }
+</script>
+
+
+
+
+app/views/quiz/results.html.erb
+
+<nav class="navbar navbar-expand-lg bg-white py-3 shadow-sm">
+  <div class="container-fluid px-0 px-md-3">
+    <%= image_tag "Group 129.svg", alt: "Small Logo", class: "navbar-brand small-logo ms-0 ms-md-3" %>
+
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav ms-auto gap-4 align-items-center me-0 me-md-5">
+        <li class="nav-item"><%= link_to "How it works?", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "Features", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "About us", "#", class: "nav-link text-secondary" %></li>
+
+        <% if user_signed_in? %>
+          <li class="nav-item"><%= link_to "Profile", edit_user_registration_path, class: "btn btn-warning rounded-pill px-4" %></li>
+          <li class="nav-item"><%= button_to "Sign Out", destroy_user_session_path, method: :delete, class: "btn btn-outline-secondary rounded-pill px-4", form: { class: "d-inline" } %></li>
+        <% else %>
+          <li class="nav-item"><%= link_to "Login", new_user_session_path, class: "btn btn-warning px-4" %></li>
+        <% end %>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<section class="py-3 mt-3">
+  <div class="container-fluid">
+    <div class="row justify-content-center">
+      <div class="col-lg-10">
+        <!-- Score Summary -->
+        <div class="card mb-4 shadow-sm">
+          <div class="card-body text-center">
+            <h2 class="mb-3 fw-bold">
+              <i class="bi bi-trophy"></i> Quiz Completed!
+            </h2>
+            
+            <div class="row">
+              <div class="col-md-4">
+                <div class="text-center">
+                  <h1 class="display-4 fw-bold text-warning"><%= @score %>%</h1>
+                  <p class="text-muted mb-0 fw-semibold">Score</p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-center">
+                  <h1 class="display-4 fw-bold text-success"><%= @quiz_results[:correct_answers] %></h1>
+                  <p class="text-muted mb-0 fw-semibold">Correct</p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="text-center">
+                  <h1 class="display-4 fw-bold text-danger"><%= @quiz_results[:total_questions] - @quiz_results[:correct_answers] %></h1>
+                  <p class="text-muted mb-0 fw-semibold">Incorrect</p>
+                </div>
+              </div>
+            </div>
+            
+            <div class="mt-4">
+              <% if @score >= 80 %>
+                <div class="alert alert-success">
+                  <i class="bi bi-star-fill"></i>
+                  <strong>Excellent!</strong> You have a great understanding of the topics.
+                </div>
+              <% elsif @score >= 60 %>
+                <div class="alert alert-warning">
+                  <i class="bi bi-star"></i>
+                  <strong>Good!</strong> You're on the right track. Keep practicing.
+                </div>
+              <% else %>
+                <div class="alert alert-danger">
+                  <i class="bi bi-lightbulb"></i>
+                  <strong>Keep Learning!</strong> Review the explanations below and try again.
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detailed Results -->
+        <div class="card shadow-sm">
+          <div class="card-header bg-warning text-dark">
+            <h5 class="mb-0 fw-bold">
+              <i class="bi bi-list-check"></i> Detailed Results & Explanations
+            </h5>
+          </div>
+          
+          <div class="card-body">
+            <% @questions.each_with_index do |question, index| %>
+              <% user_attempt = @quiz_results[:user_attempts][question.id] %>
+              
+              <div class="card mb-4 <%= user_attempt&.correct? ? 'border-success' : 'border-danger' %>">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <h6 class="mb-0 fw-semibold">Question <%= index + 1 %></h6>
+                  <div>
+                    <% if user_attempt&.correct? %>
+                      <span class="badge bg-success">
+                        <i class="bi bi-check-circle"></i> Correct
+                      </span>
+                    <% elsif user_attempt %>
+                      <span class="badge bg-danger">
+                        <i class="bi bi-x-circle"></i> Incorrect
+                      </span>
+                    <% else %>
+                      <span class="badge bg-secondary">
+                        <i class="bi bi-question-circle"></i> Not Answered
+                      </span>
+                    <% end %>
+                    <span class="badge bg-warning text-dark me-2"><%= question.subject %></span>
+                    <span class="badge bg-dark text-white me-2"><%= question.difficulty.titleize %></span>
+                  </div>
+                </div>
+                
+                <div class="card-body">
+                  <h6 class="card-title fw-semibold"><%= question.content %></h6>
+                  
+                  <div class="row">
+                    <% question.options.each_with_index do |option, opt_index| %>
+                      <div class="col-md-6 mb-2">
+                        <div class="d-flex align-items-center p-3 rounded border <%= 
+                          if option.id == question.correct_option_id
+                            'bg-success bg-opacity-25'
+                          elsif user_attempt && option.id == user_attempt.chosen_option_id && !user_attempt.correct?
+                            'bg-danger bg-opacity-25'
+                          else
+                            'bg-light'
+                          end
+                        %>">
+                          <span class="badge bg-warning text-dark me-3 fw-bold"><%= ('A'..'D').to_a[opt_index] %></span>
+                          <span class="fw-semibold"><%= option.content %></span>
+                          <% if option.id == question.correct_option_id %>
+                            <i class="bi bi-check-circle-fill text-success ms-auto"></i>
+                          <% elsif user_attempt && option.id == user_attempt.chosen_option_id && !user_attempt.correct? %>
+                            <i class="bi bi-x-circle-fill text-danger ms-auto"></i>
+                          <% end %>
+                        </div>
+                      </div>
+                    <% end %>
+                  </div>
+
+                  <% if question.explanation.present? %>
+                    <div class="alert alert-light mt-3">
+                      <strong><i class="bi bi-book"></i> Explanation:</strong>
+                      <%= question.explanation %>
+                    </div>
+                  <% end %>
+
+                  <div class="mt-2">
+                    <small class="text-muted">
+                      <i class="bi bi-tag"></i> <%= question.source_tag %>
+                    </small>
+                  </div>
+                </div>
+              </div>
+            <% end %>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="text-center mt-4">
+          <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-inline" do |form| %>
+            <%= form.submit "Take Another Quiz", class: "btn btn-warning btn-lg me-3 fw-bold text-white shadow-sm", data: { disable_with: "Starting Quiz..." } %>
+          <% end %>
+          <%= link_to "Back to Home", root_path, class: "btn btn-outline-secondary btn-lg" %>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+
+
+
+
+
+app/views/quiz/take.html.erb
+
+
+<nav class="navbar navbar-expand-lg bg-white py-3 shadow-sm">
+  <div class="container-fluid px-0 px-md-3">
+    <%= image_tag "Group 129.svg", alt: "Small Logo", class: "navbar-brand small-logo ms-0 ms-md-3" %>
+
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav ms-auto gap-4 align-items-center me-0 me-md-5">
+        <li class="nav-item"><%= link_to "How it works?", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "Features", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "About us", "#", class: "nav-link text-secondary" %></li>
+
+        <% if user_signed_in? %>
+          <li class="nav-item"><%= link_to "Profile", edit_user_registration_path, class: "btn btn-warning rounded-pill px-4" %></li>
+          <li class="nav-item"><%= button_to "Sign Out", destroy_user_session_path, method: :delete, class: "btn btn-outline-secondary rounded-pill px-4", form: { class: "d-inline" } %></li>
+        <% else %>
+          <li class="nav-item"><%= link_to "Login", new_user_session_path, class: "btn btn-warning px-4" %></li>
+        <% end %>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<section class="py-3 mt-3">
+  <div class="container-fluid">
+    <div class="row justify-content-center">
+      <div class="col-lg-8">
+        <div class="card mb-4 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="mb-0 fw-semibold">Question <%= @current_question_index + 1 %> of <%= @total_questions %></h6>
+              <span class="badge bg-warning text-dark fw-semibold"><%= @progress %>% Complete</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar bg-warning" role="progressbar" style="width: <%= @progress %>%"  aria-valuenow="<%= @progress %>" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="card-header bg-warning text-dark">
+            <div class="d-flex justify-content-between align-items-center">
+              <h5 class="mb-0 fw-bold">
+                <i class="bi bi-question-circle"></i> Question <%= @current_question_index + 1 %>
+              </h5>
+              <div>
+                <span class="badge bg-white text-dark me-2"><%= @current_question.subject %></span>
+                <span class="badge bg-dark text-white me-2"><%= @current_question.topic %></span>
+                <span class="badge bg-<%= @current_question.difficulty == 'easy' ? 'success' : @current_question.difficulty == 'medium' ? 'warning' : 'danger' %>">
+                  <%= @current_question.difficulty.titleize %>
+                </span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="card-body p-4">
+            <h6 class="card-title mb-4 fs-4 fw-semibold"><%= @current_question.content %></h6>
+            
+            <%= form_with url: submit_answer_quiz_index_path, method: :post, local: true, id: "quiz-form" do |form| %>
+              <%= form.hidden_field :question_id, value: @current_question.id %>
+              
+              <div class="row" id="options-container">
+                <% @current_question.options.each_with_index do |option, index| %>
+                  <div class="col-md-6 mb-3">
+                    <div class="form-check">
+                      <%= form.radio_button :selected_option_id, option.id, 
+                          class: "form-check-input option-radio", 
+                          id: "option_#{option.id}",
+                          required: true %>
+                      <label class="form-check-label d-flex align-items-center p-3 rounded border" for="option_<%= option.id %>">
+                        <span class="badge bg-warning text-dark me-3 fs-6 fw-bold"><%= ('A'..'D').to_a[index] %></span>
+                        <span class="fs-6"><%= option.content %></span>
+                      </label>
+                    </div>
+                  </div>
+                <% end %>
+              </div>
+
+              <!-- Alert for required field -->
+              <div id="answer-alert" class="alert alert-warning d-none" role="alert">
+                <i class="bi bi-exclamation-triangle"></i>
+                <strong>Please select an answer</strong> before proceeding to the next question.
+              </div>
+
+              <div class="d-grid mt-4">
+                <%= form.submit "Next Question", 
+                    class: "btn btn-warning btn-lg fw-bold text-white shadow-sm",
+                    id: "submit-btn",
+                    data: { 
+                      disable_with: "Processing..." 
+                    } %>
+              </div>
+            <% end %>
+
+            <script>
+              document.addEventListener('DOMContentLoaded', function() {
+                const form = document.getElementById('quiz-form');
+                const submitBtn = document.getElementById('submit-btn');
+                const alertDiv = document.getElementById('answer-alert');
+                const radioButtons = document.querySelectorAll('.option-radio');
+
+                // Hide alert when user selects an option
+                radioButtons.forEach(radio => {
+                  radio.addEventListener('change', function() {
+                    alertDiv.classList.add('d-none');
+                  });
+                });
+
+                // Validate form on submit
+                form.addEventListener('submit', function(e) {
+                  const selectedOption = document.querySelector('.option-radio:checked');
+                  
+                  if (!selectedOption) {
+                    e.preventDefault();
+                    alertDiv.classList.remove('d-none');
+                    alertDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return false;
+                  }
+                });
+              });
+            </script>
+          </div>
+        </div>
+
+        <!-- Navigation Info -->
+        <div class="text-center mt-4">
+          <small class="text-muted">
+            <i class="bi bi-info-circle"></i>
+            You cannot go back to previous questions. Make sure you're confident with your answer.
+          </small>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+
+
+app/views/shared/_navigation.html.erb
+
+
+<nav class="navbar navbar-expand-lg bg-white py-3 shadow-sm">
+  <div class="container-fluid px-0 px-md-3">
+    <%= image_tag "Group 129.svg", alt: "Small Logo", class: "navbar-brand small-logo ms-0 ms-md-3" %>
+
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav ms-auto gap-4 align-items-center me-0 me-md-5">
+        <li class="nav-item"><%= link_to "How it works?", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "Features", "#", class: "nav-link text-secondary" %></li>
+        <li class="nav-item"><%= link_to "About us", "#", class: "nav-link text-secondary" %></li>
+
+        <% if user_signed_in? %>
+          <li class="nav-item"><%= button_to "Sign Out", destroy_user_session_path, method: :delete, class: "btn btn-warning rounded-pill rounded-pill px-4", form: { class: "d-inline" } %></li>
+        <% else %>
+          <li class="nav-item"><%= link_to "Login", new_user_session_path, class: "btn btn-warning px-4" %></li>
+        <% end %>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+
+
+app/controllers/pdfs_controller.rb
+
+class PdfsController < ApplicationController
+  before_action :authenticate_user!, only: [:new, :create]
+
+  def new; end
+
+  def create
+    return redirect_to new_pdf_path, alert: "Please upload a PDF." unless params[:pdf_file].present?
+
+    uploaded_file = params[:pdf_file]
+    path = Rails.root.join("tmp", "uploads", "#{Time.now.to_i}_#{uploaded_file.original_filename}")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.open(path, "wb") { |f| f.write(uploaded_file.read) }
+
+    # Start with whatever the user provided (can be blank)
+    metadata = {
+      source_tag:            params[:source_tag].presence,
+      question_paper_date:   params[:question_paper_date].presence,
+      question_paper_type:   params[:question_paper_type].presence,
+      question_paper_year:   params[:question_paper_year].presence,
+      question_paper_name:   params[:question_paper_name].presence,
+      question_langage_name: params[:question_langage_name].presence
+    }
+
+    # If blanks, try to infer from filename
+    autofill_metadata_from_filename!(metadata, uploaded_file.original_filename)
+
+    service = PdfImportService.new(
+      file_path: path,
+      openai_api_key: ENV["OPENAI_API_KEY"],
+      metadata: metadata
+    )
+
+    Rails.logger.info "[PDFS] starting import for #{uploaded_file.original_filename}"
+    @result = service.process!
+    Rails.logger.info "[PDFS] import result: #{@result.inspect}"
+
+    render :show
+  rescue => e
+    Rails.logger.error("[PdfsController] Import failed: #{e.message}\n#{e.backtrace.join("\n")}")
+    redirect_to new_pdf_path, alert: "Import failed: #{e.message}"
+  end
+
+  def show
+    redirect_to new_pdf_path
+  end
+
+  private
+
+  def autofill_metadata_from_filename!(meta, filename)
+    base = File.basename(filename.to_s, File.extname(filename.to_s)).tr("_", " ").strip
+
+    # Only set if still blank
+    meta[:question_paper_name] ||= base
+
+    # Year (first 19xx/20xx found)
+    if meta[:question_paper_year].blank?
+      if (m = base.match(/(19|20)\d{2}/))
+        meta[:question_paper_year] = m[0]
+      end
+    end
+
+    # Date YYYY-MM-DD or DD-MM-YYYY or DD/MM/YYYY (keep as string)
+    if meta[:question_paper_date].blank?
+      if (m = base.match(/\b(20\d{2}|19\d{2})[-\/.](0[1-9]|1[0-2])[-\/.](0[1-9]|[12]\d|3[01])\b/))
+        meta[:question_paper_date] = m[0]
+      elsif (m = base.match(/\b(0[1-9]|[12]\d|3[01])[-\/.](0[1-9]|1[0-2])[-\/.](20\d{2}|19\d{2})\b/))
+        meta[:question_paper_date] = m[0]
+      end
+    end
+
+    # Paper Type
+    if meta[:question_paper_type].blank?
+      meta[:question_paper_type] =
+        if base.match?(/CSAT|Paper[\s\-_]*II/i)
+          "Prelims – Paper II"
+        else
+          "Prelims – Paper I"
+        end
+    end
+
+    # Source tag defaults to the name if blank
+    meta[:source_tag] ||= meta[:question_paper_name]
+  end
+end
+
+
+
+
+

@@ -1,0 +1,43 @@
+<div class="container mt-4">
+  <h3 class="fw-bold">Upload UPSC PDF for AI Import</h3>
+
+  <%= form_with url: pdfs_path, local: true, multipart: true, class: "card p-4 shadow-sm" do %>
+    <div class="mb-3">
+      <label class="form-label">PDF File</label>
+      <%= file_field_tag :pdf_file, accept: ".pdf", class: "form-control", required: true %>
+      <div class="form-text">Supported: Hindi/English. Leave fields blank to auto-detect from filename/PDF.</div>
+    </div>
+
+    <div class="row">
+      <div class="col-md-4 mb-3">
+        <label class="form-label">Question Paper Name (optional)</label>
+        <%= text_field_tag :question_paper_name, nil, placeholder: "e.g., UPSC Prelims 2025 Set A", class: "form-control" %>
+      </div>
+      <div class="col-md-2 mb-3">
+        <label class="form-label">Year (optional)</label>
+        <%= text_field_tag :question_paper_year, nil, placeholder: "e.g., 2025", class: "form-control" %>
+      </div>
+      <div class="col-md-3 mb-3">
+        <label class="form-label">Date (optional)</label>
+        <%= text_field_tag :question_paper_date, nil, placeholder: "YYYY-MM-DD or DD-MM-YYYY", class: "form-control" %>
+      </div>
+      <div class="col-md-3 mb-3">
+        <label class="form-label">Paper Type (optional)</label>
+        <%= text_field_tag :question_paper_type, nil, placeholder: "e.g., Prelims – Paper I / II", class: "form-control" %>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-md-4 mb-3">
+        <label class="form-label">Source Tag (optional)</label>
+        <%= text_field_tag :source_tag, nil, placeholder: "e.g., UPSC Prelims 2025", class: "form-control" %>
+      </div>
+      <div class="col-md-4 mb-3">
+        <label class="form-label">Language (optional)</label>
+        <%= text_field_tag :question_langage_name, nil, placeholder: "Auto-detect if blank: English/Hindi", class: "form-control" %>
+      </div>
+    </div>
+
+    <%= submit_tag "Upload & Generate Questions", class: "btn btn-warning fw-bold px-5" %>
+  <% end %>
+</div>

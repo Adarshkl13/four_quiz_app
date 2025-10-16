@@ -13,8 +13,8 @@ namespace :questions do
     
     service = QuestionGeneratorService.new(api_key)
     total_questions = 0
-    batch_size = 20
-    total_batches = (400.0 / batch_size).ceil
+    batch_size = 5
+    total_batches = (10.0 / batch_size).ceil
     
     puts " Will generate #{total_batches} batches of #{batch_size} questions each"
     

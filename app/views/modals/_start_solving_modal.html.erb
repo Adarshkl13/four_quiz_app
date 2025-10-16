@@ -9,9 +9,9 @@
 
       <div class="modal-body p-4 d-flex flex-column gap-4">
         <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-grid" do |form| %>
-          <%= form.submit "Daily Quiz", class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3", data: { disable_with: "Starting Quiz..." } %>
+          <%= form.submit "Daily Genarate Question", class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3", data: { disable_with: "Starting Quiz..." } %>
         <% end %>
-        <%= link_to "Mock Test", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3" %>
+        <%= link_to "Question Paper", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3" %>
         <%= link_to "Analytics", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3 mb-5" %>
       </div>
     </div>

@@ -1,0 +1,30 @@
+#app/views/pdfs/show.html.erb
+<div class="container mt-4">
+  <h4 class="fw-bold mb-3">Import Summary</h4>
+
+  <% if @result.present? %>
+    <div class="alert alert-success">✅ <strong><%= @result[:saved] %></strong> questions saved successfully.</div>
+
+    <% if @result[:preview].present? %>
+      <h5 class="mt-4">Preview of first few:</h5>
+      <ul>
+        <% @result[:preview].each do |q| %>
+          <li><%= truncate(q, length: 120) %></li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <% if @result[:errors].present? %>
+      <div class="alert alert-danger mt-4">
+        <strong>Errors:</strong>
+        <ul>
+          <% @result[:errors].each do |err| %>
+            <li>Block <%= err[:index] %> → <%= err[:error] %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+  <% end %>
+
+  <%= link_to "Upload Another PDF", new_pdf_path, class: "btn btn-secondary mt-3" %>
+</div>

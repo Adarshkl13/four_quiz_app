@@ -1,5 +1,6 @@
 class Question < ApplicationRecord
-  has_many :options, dependent: :destroy
+  has_many :options, -> { order(:id) }, dependent: :destroy
+
   belongs_to :correct_option, class_name: "Option", optional: true
 
   has_many :user_attempts, dependent: :destroy
