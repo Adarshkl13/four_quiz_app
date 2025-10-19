@@ -1,0 +1,103 @@
+<nav class="mobile-topbar d-md-none" aria-label="Primary">
+  <ul class="mobile-topbar__list">
+    <li>
+      <%= link_to root_path, class: "mobile-topbar__link #{'is-active' if current_page?(root_path)}" do %>
+        <i class="bi bi-house"></i>
+        <span>Home</span>
+      <% end %>
+    </li>
+
+    <li>
+      <%= link_to latest_attempt_analytics_analytics_path,
+                  class: "mobile-topbar__link #{'is-active' if current_page?(latest_attempt_analytics_analytics_path)}" do %>
+        <i class="bi bi-graph-up"></i>
+        <span>Analytics</span>
+      <% end %>
+    </li>
+
+    <li>
+      <%= link_to start_daily_quiz_questions_path, method: :post, data: { turbo: false },
+                  class: "mobile-topbar__link mobile-topbar__cta" do %>
+        <i class="bi bi-lightning-charge"></i>
+        <span>Quick Quiz</span>
+      <% end %>
+    </li>
+
+    <li>
+      <%= link_to papers_questions_path,
+                  class: "mobile-topbar__link #{'is-active' if request.path == papers_questions_path}" do %>
+        <i class="bi bi-journal-text"></i>
+        <span>Papers</span>
+      <% end %>
+    </li>
+
+    <li>
+      <% if user_signed_in? %>
+        <%= link_to edit_user_registration_path,
+                    class: "mobile-topbar__link #{'is-active' if current_page?(edit_user_registration_path)}" do %>
+          <i class="bi bi-person"></i>
+          <span>Profile</span>
+        <% end %>
+      <% else %>
+        <%= link_to new_user_session_path,
+                    class: "mobile-topbar__link #{'is-active' if current_page?(new_user_session_path)}" do %>
+          <i class="bi bi-box-arrow-in-right"></i>
+          <span>Login</span>
+        <% end %>
+      <% end %>
+    </li>
+  </ul>
+</nav>
+
+<style>
+/* Top tab bar for mobile */
+.mobile-topbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 1030;
+  background: rgba(255,255,255,0.95);
+  backdrop-filter: saturate(180%) blur(8px);
+  border-bottom: 1px solid rgba(0,0,0,0.06);
+  padding: 8px max(env(safe-area-inset-left), 12px)
+           8px max(env(safe-area-inset-right), 12px);
+}
+
+/* layout */
+.mobile-topbar__list {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-topbar__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  color: #000000;
+  font-size: 12px;
+  padding: 6px 0;
+  border-radius: 12px;
+  font-weight: bold;
+}
+
+.mobile-topbar__link i { font-size: 20px; line-height: 1; }
+
+.mobile-topbar__link.is-active {
+  color: #ffc107;
+  font-weight: 600;
+}
+
+
+
+/* Make space below content so top bar doesn’t overlap */
+@media (max-width: 767.98px) {
+  body { padding-top: calc(65px + env(safe-area-inset-top)); }
+}
+
+
+</style>

@@ -62,23 +62,50 @@ end
 app/controllers/questions_controller.rb
 
 class QuestionsController < ApplicationController
-  before_action :authenticate_user!, only: [:start_daily_quiz, :take_quiz, :check_answer, :quiz_results]
-  skip_before_action :verify_authenticity_token, only: [:start_daily_quiz, :check_answer]
+  before_action :authenticate_user!, only: [:papers, :start_paper_quiz, :start_daily_quiz, :take_quiz, :check_answer, :quiz_results]
+  skip_before_action :verify_authenticity_token, only: [:start_daily_quiz, :start_paper_quiz, :check_answer]
 
+  # -------- NEW: List available question papers ----------
+  def papers
+    @papers = Question.available_papers
+  end
+
+  # -------- NEW: Start quiz from a specific paper ----------
+  def start_paper_quiz
+    name = params[:name]
+    year = params[:year]
+    type = params[:type]
+
+    paper_questions = Question.from_paper(name: name, year: year, type: type).order(:id)
+    if paper_questions.blank?
+      flash[:error] = "No questions found for that paper."
+      redirect_to root_path and return
+    end
+
+    ids = paper_questions.pluck(:id)
+
+    session[:quiz_question_ids] = ids
+    session[:quiz_count]        = ids.size
+    session[:quiz_started_at]   = Time.current.to_i
+    session[:quiz_date]         = Date.current.to_s
+    session[:quiz_completed]    = false
+    session[:quiz_mode]         = 'paper'
+    session[:paper_meta]        = { 'name' => name, 'year' => year, 'type' => type }
+
+    flash[:success] = "Started: #{type} (#{year}) – #{name}"
+    redirect_to take_quiz_questions_path(question_index: 0)
+  end
+
+  # -------- EXISTING: Daily quiz (kept, plus daily-attempt limit you already added) ----------
   def start_daily_quiz
     begin
-      # 1) limit: 5 attempts/day
       current_user.reset_daily_quiz_if_new_day!
-      if current_user.daily_quiz_attempts.to_i >= 5
-        flash[:alert] = "You’ve already taken today’s Daily Quiz 5 times. Please come back tomorrow."
+      if current_user.daily_quiz_attempts.to_i >= User::DAILY_LIMIT
+        flash[:alert] = "You’ve already taken today’s Daily Quiz #{User::DAILY_LIMIT} times. Please come back tomorrow."
         redirect_to root_path and return
       end
 
-      # 2) load today's questions (fixed order)
-      today_start = Date.current.beginning_of_day
-      today_end   = Date.current.end_of_day
-      todays_questions = Question.where(created_at: today_start..today_end).order(:id)
-
+      todays_questions = Question.today.order(:id)
       if todays_questions.blank?
         flash[:error] = "No questions available for today. Please run 'rails questions:generate_bulk' first."
         redirect_to root_path and return
@@ -86,17 +113,17 @@ class QuestionsController < ApplicationController
 
       ids = todays_questions.pluck(:id)
 
-      # 3) store quiz state in session (fixed sequence)
       session[:quiz_question_ids] = ids
       session[:quiz_count]        = ids.size
       session[:quiz_started_at]   = Time.current.to_i
       session[:quiz_date]         = Date.current.to_s
       session[:quiz_completed]    = false
+      session[:quiz_mode]         = 'daily'
+      session[:paper_meta]        = nil
 
-      # 4) increment attempt counter
       current_user.increment_daily_attempts!
 
-      flash[:success] = "Daily quiz started! (Attempt ##{current_user.daily_quiz_attempts}/5)"
+      flash[:success] = "Daily quiz started! (Attempt ##{current_user.daily_quiz_attempts}/#{User::DAILY_LIMIT})"
       redirect_to take_quiz_questions_path(question_index: 0)
 
     rescue => e
@@ -106,7 +133,7 @@ class QuestionsController < ApplicationController
     end
   end
 
-
+  # -------- Shared “take” for both modes (daily/paper) ----------
   def take_quiz
     ids = session[:quiz_question_ids]
     if ids.blank?
@@ -120,10 +147,14 @@ class QuestionsController < ApplicationController
       session[:quiz_count]        = nil
       session[:quiz_started_at]   = nil
       session[:quiz_date]         = nil
+      session[:paper_meta]        = nil
+      session[:quiz_mode]         = nil
       flash[:error] = "This quiz was from a previous day. Please start a new daily quiz."
       redirect_to root_path and return
     end
 
+    @mode                   = session[:quiz_mode] # 'daily' or 'paper'
+    @paper_meta             = session[:paper_meta] || {}
     @current_question_index = (params[:question_index].presence || 0).to_i
     @total_questions        = ids.size
     @progress               = ((@current_question_index + 1).to_f / @total_questions * 100).round
@@ -137,13 +168,12 @@ class QuestionsController < ApplicationController
     end
   end
 
-
-
+  # -------- Check answer (unchanged logic) ----------
   def check_answer
-    question_id = params[:question_id].to_i
+    question_id       = params[:question_id].to_i
     selected_option_id = params[:selected_option_id].to_i
 
-    question = Question.includes(:options, :correct_option).find(question_id)
+    question        = Question.includes(:options, :correct_option).find(question_id)
     selected_option = question.options.find { |opt| opt.id == selected_option_id }
     correct_option  = question.correct_option
     is_correct      = (selected_option_id == correct_option.id)
@@ -169,38 +199,34 @@ class QuestionsController < ApplicationController
     }
   end
 
-
+  # -------- Your existing end_quiz / quiz_results remain as-is ----------
   def end_quiz
     quiz_count = session[:quiz_count]
-    
     if quiz_count.nil?
       flash[:error] = "No active quiz found to end."
       redirect_to root_path and return
     end
-    
+
     all_attempts = current_user.user_attempts
-                              .includes(:question, :chosen_option)
-                              .order(created_at: :desc)
-    
+                               .includes(:question, :chosen_option)
+                               .order(created_at: :desc)
+
     if all_attempts.empty?
       recent_attempts = []
     else
       most_recent_time = all_attempts.first.created_at
-      
-      recent_attempts = all_attempts.select { |attempt| 
-        attempt.created_at >= (most_recent_time - 2.hours)
-      }
+      recent_attempts = all_attempts.select { |attempt| attempt.created_at >= (most_recent_time - 2.hours) }
     end
-    
+
     correct_answers = recent_attempts.count(&:correct?)
     @score = (correct_answers.to_f / recent_attempts.count * 100).round
-    
+
     @topic_analytics = {}
     recent_attempts.group_by { |attempt| attempt.question.subject }.each do |subject, attempts|
       subject_correct = attempts.count(&:correct?)
       subject_total = attempts.count
       subject_percentage = subject_total > 0 ? (subject_correct.to_f / subject_total * 100).round : 0
-      
+
       @topic_analytics[subject] = {
         correct: subject_correct,
         incorrect: subject_total - subject_correct,
@@ -208,50 +234,49 @@ class QuestionsController < ApplicationController
         percentage: subject_percentage
       }
     end
-    
+
     @quiz_results = {
       score: @score,
       correct_answers: correct_answers,
       total_questions: recent_attempts.count,
       user_attempts: recent_attempts.index_by(&:question_id)
     }
-    
-    session[:quiz_count] = nil
+
+    session[:quiz_count]      = nil
     session[:quiz_started_at] = nil
-    session[:quiz_date] = nil
-    
+    session[:quiz_date]       = nil
+
     redirect_to latest_attempt_analytics_analytics_path
   end
 
   def quiz_results
     quiz_count = session[:quiz_count]
-    
     if quiz_count.nil?
       flash[:error] = "No quiz results found."
       redirect_to root_path and return
     end
-    
+
     today_start = Date.current.beginning_of_day
-    today_end = Date.current.end_of_day
+    today_end   = Date.current.end_of_day
     @questions = Question.includes(:options, :correct_option)
-                        .where(created_at: today_start..today_end)
-                        .order(:id)
-    
+                         .where(created_at: today_start..today_end)
+                         .order(:id)
+
     user_attempts = current_user.user_attempts
                                 .includes(:chosen_option)
                                 .where(question_id: @questions.map(&:id))
                                 .index_by(&:question_id)
-    
+
     correct_answers = user_attempts.values.count(&:correct?)
     @score = (correct_answers.to_f / quiz_count * 100).round
-    
+
     @topic_analytics = {}
     @questions.group_by(&:subject).each do |subject, subject_questions|
-      subject_attempts = user_attempts.select { |q_id, attempt| subject_questions.map(&:id).include?(q_id) }
-      subject_correct = subject_attempts.values.count(&:correct?)
-      subject_total = subject_questions.count
+      subject_attempts = user_attempts.select { |q_id, _| subject_questions.map(&:id).include?(q_id) }
+      subject_correct  = subject_attempts.values.count(&:correct?)
+      subject_total    = subject_questions.count
       subject_percentage = subject_total > 0 ? (subject_correct.to_f / subject_total * 100).round : 0
-      
+
       @topic_analytics[subject] = {
         correct: subject_correct,
         incorrect: subject_total - subject_correct,
@@ -259,16 +284,16 @@ class QuestionsController < ApplicationController
         percentage: subject_percentage
       }
     end
-    
+
     @quiz_results = {
       score: @score,
       correct_answers: correct_answers,
       total_questions: quiz_count,
       user_attempts: user_attempts
     }
-    
+
     session[:quiz_count] = nil
-    session[:quiz_date] = nil
+    session[:quiz_date]  = nil
   end
 
   private
@@ -487,12 +512,32 @@ class Question < ApplicationRecord
   has_many :user_attempts, dependent: :destroy
   has_many :users, through: :user_attempts
 
+  # ---- NEW SCOPES ----
+  scope :today, -> { where(created_at: Date.current.all_day) }
+
+  scope :from_paper, ->(name: nil, year: nil, type: nil) do
+    rel = where.not(question_paper_name: nil)
+    rel = rel.where(question_paper_name: name) if name.present?
+    rel = rel.where(question_paper_year: year) if year.present?
+    rel = rel.where(question_paper_type: type) if type.present?
+    rel
+  end
+
+  # Distinct list of available papers (for the “Question Paper” picker)
+  def self.available_papers
+    select(:question_paper_name, :question_paper_year, :question_paper_type)
+      .where.not(question_paper_name: nil)
+      .distinct
+      .order(question_paper_year: :desc, question_paper_name: :asc)
+  end
+
   def add_option(content:, correct: false)
     option = options.create!(content: content)
     update!(correct_option: option) if correct
     option
   end
 end
+
 
 
 
@@ -516,13 +561,32 @@ end
 app/models/user.rb
 
 class User < ApplicationRecord
-  # Include default devise modules. Others available are:
-  # :confirmable, :lockable, :timeoutable, :trackable and :omniauthable
   devise :database_authenticatable, :registerable,
          :recoverable, :rememberable, :validatable
+
   has_many :user_attempts, dependent: :destroy
   has_many :attempted_questions, through: :user_attempts, source: :question
+
+  # ---- Daily quiz helpers ----
+  DAILY_LIMIT = 5
+
+  def reset_daily_quiz_if_new_day!
+    if daily_quiz_date != Date.current
+      update!(daily_quiz_date: Date.current, daily_quiz_attempts: 0)
+    end
+  end
+
+  def increment_daily_attempts!
+    reset_daily_quiz_if_new_day!
+    update!(daily_quiz_attempts: daily_quiz_attempts.to_i + 1)
+  end
+
+  def attempts_left_today
+    reset_daily_quiz_if_new_day!
+    [DAILY_LIMIT - daily_quiz_attempts.to_i, 0].max
+  end
 end
+
 
 
 
@@ -894,34 +958,35 @@ config/routes.rb
 
 Rails.application.routes.draw do
   devise_for :users
-  # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
-
   root "home#index"
 
   resources :questions, only: [] do
     collection do
+      # NEW
+      get  :papers
+      post :start_paper_quiz
+
+      # existing
       post :start_daily_quiz
-      get :take_quiz
+      get  :take_quiz
       post :check_answer
-      get :quiz_results
+      get  :quiz_results
       post :end_quiz
     end
   end
 
   resources :analytics, only: [] do
-    collection do
-      get :latest_attempt_analytics
-    end
+    collection { get :latest_attempt_analytics }
   end
-  
+  resources :pdfs, only: [:new, :create, :index]
+
   get '/analytics', to: redirect('/analytics/latest_attempt_analytics')
 
   get "up" => "rails/health#show", as: :rails_health_check
-
   get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
-  get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
-
+  get "manifest"       => "rails/pwa#manifest",        as: :pwa_manifest
 end
+
 
 
 
@@ -1459,14 +1524,18 @@ app/views/modals/_start_solving_modal.html.erb
 
       <div class="modal-body p-4 d-flex flex-column gap-4">
         <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true, class: "d-grid" do |form| %>
-          <%= form.submit "Daily Quiz", class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3", data: { disable_with: "Starting Quiz..." } %>
+          <%= form.submit "Daily Generate Question", class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3", data: { disable_with: "Starting Quiz..." } %>
         <% end %>
-        <%= link_to "Mock Test", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3" %>
-        <%= link_to "Analytics", '#', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3 mb-5" %>
+
+        <!-- NEW: go to papers list -->
+        <%= link_to "Question Paper", papers_questions_path, class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3" %>
+
+        <%= link_to "Analytics", '/analytics', class: "btn btn-outline-warning fw-semibold py-3 px-5 rounded-3 mb-5" %>
       </div>
     </div>
   </div>
 </div>
+
 
 
 
@@ -1578,25 +1647,34 @@ app/views/questions/quiz_results.html.erb
 
 app/views/questions/take_quiz.html.erb
 
-
 <%= render 'shared/navigation' %>
 
 <section class="py-3 mt-3">
   <div class="container-fluid">
     <div class="row justify-content-center">
       <div class="col-lg-8">
-        <!-- Progress Bar -->
+        <!-- Progress / Meta -->
         <div class="card mb-4 shadow-sm">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-2">
               <div>
-                <h6 class="mb-0 fw-semibold">Daily Quiz - <%= Date.current.strftime("%B %d, %Y") %></h6>
-                <small class="text-muted">Question <%= @current_question_index + 1 %> of <%= @total_questions %></small>
+                <% if @mode == 'paper' %>
+                  <h6 class="mb-0 fw-semibold">
+                    Question Paper – <%= @paper_meta['type'] %> (<%= @paper_meta['year'] %>)
+                  </h6>
+                  <small class="text-muted">
+                    <%= @paper_meta['name'] %> • Question <%= @current_question_index + 1 %> of <%= @total_questions %>
+                  </small>
+                <% else %>
+                  <h6 class="mb-0 fw-semibold">Daily Quiz - <%= Date.current.strftime("%B %d, %Y") %></h6>
+                  <small class="text-muted">Question <%= @current_question_index + 1 %> of <%= @total_questions %></small>
+                <% end %>
               </div>
               <span class="badge bg-warning text-dark fw-semibold"><%= @progress %>% Complete</span>
             </div>
             <div class="progress" style="height: 8px;">
-              <div class="progress-bar bg-warning" role="progressbar" style="width: <%= @progress %>%" aria-valuenow="<%= @progress %>" aria-valuemin="0" aria-valuemax="100"></div>
+              <div class="progress-bar bg-warning" role="progressbar" style="width: <%= @progress %>%"
+                   aria-valuenow="<%= @progress %>" aria-valuemin="0" aria-valuemax="100"></div>
             </div>
           </div>
         </div>
@@ -1613,17 +1691,17 @@ app/views/questions/take_quiz.html.erb
               </div>
             </div>
           </div>
-          
+
           <div class="card-body p-4">
             <h6 class="card-title mb-4 fs-4 fw-semibold"><%= @current_question.content %></h6>
-            
+
             <% if @current_question.hint.present? %>
               <div class="alert alert-info mb-4" style="display: none;">
                 <div class="d-flex align-items-center"><i class="bi bi-lightbulb me-2"></i><strong>Hint:</strong></div>
                 <div class="mt-2"><%= @current_question.hint %></div>
               </div>
             <% end %>
-            
+
             <div id="options-container" class="row">
               <% @current_question.options.each_with_index do |option, index| %>
                 <div class="col-md-6 mb-3">
@@ -1642,7 +1720,7 @@ app/views/questions/take_quiz.html.erb
             <div id="answer-feedback" class="d-none mt-4">
               <div class="card">
                 <div class="card-header"><h6 class="mb-0 fw-bold"><i class="bi bi-check-circle text-success"></i> Answer Review</h6></div>
-                <div class="card-body"><div id="feedback-content"><!-- Feedback content will be populated by JavaScript --></div></div>
+                <div class="card-body"><div id="feedback-content"></div></div>
               </div>
             </div>
 
@@ -1653,17 +1731,14 @@ app/views/questions/take_quiz.html.erb
               <button type="button" class="btn btn-warning btn-lg fw-bold text-white shadow-sm" id="next-btn" onclick="goToNextQuestion()" disabled>Next Question</button>
               <button type="button" class="btn btn-outline-danger btn-sm" onclick="endQuiz()">End Quiz Early</button>
             </div>
-
           </div>
         </div>
 
-        <!-- Navigation Info -->
         <div class="text-center mt-4"><small class="text-muted"><i class="bi bi-info-circle"></i> You cannot go back to previous questions. Make sure you're confident with your answer.</small></div>
       </div>
     </div>
   </div>
 </section>
-
 
 <script>
   class QuizAnswerFeedback {
@@ -1674,7 +1749,6 @@ app/views/questions/take_quiz.html.erb
       this.elements = this.initializeElements();
       this.bindEvents();
     }
-
     initializeElements() {
       return {
         alertDiv: document.getElementById('answer-alert'),
@@ -1684,7 +1758,6 @@ app/views/questions/take_quiz.html.erb
         feedbackContent: document.getElementById('feedback-content')
       };
     }
-
     bindEvents() {
       this.elements.radioButtons.forEach(radio => {
         radio.addEventListener('change', (event) => {
@@ -1693,7 +1766,6 @@ app/views/questions/take_quiz.html.erb
         });
       });
     }
-
     hideAlert() { this.elements.alertDiv.classList.add('d-none'); }
     showAlert() { this.elements.alertDiv.classList.remove('d-none'); }
 
@@ -1719,28 +1791,40 @@ app/views/questions/take_quiz.html.erb
 
     enableNextButton() { this.answerChecked = true; this.elements.nextBtn.disabled = false; }
 
-    showAnswerFeedback(data) { this.disableRadioButtons(); this.highlightOptions(data); this.renderFeedbackContent(data); this.showFeedbackSection(); }
+    showAnswerFeedback(data) {
+      this.disableRadioButtons();
+      this.highlightOptions(data);
+      this.renderFeedbackContent(data);
+      this.showFeedbackSection();
+    }
 
     disableRadioButtons() { this.elements.radioButtons.forEach(radio => radio.disabled = true); }
 
-    highlightOptions(data) { this.resetOptionStyles(); this.highlightSelectedOption(data); }
+    highlightOptions(data) {
+      this.resetOptionStyles();
+      this.highlightSelectedOption(data);
+    }
 
-    resetOptionStyles() { document.querySelectorAll('.option-label').forEach(label => { label.classList.remove('border-success', 'border-danger', 'bg-success', 'bg-danger', 'option-correct', 'option-incorrect'); label.classList.add('border'); }); }
+    resetOptionStyles() {
+      document.querySelectorAll('.option-label').forEach(label => {
+        label.classList.remove('border-success', 'border-danger', 'bg-success', 'bg-danger', 'option-correct', 'option-incorrect');
+        label.classList.add('border');
+      });
+    }
 
-    highlightSelectedOption(data) { const selectedLabel = document.querySelector(`label[for="option_${data.selected_option.id}"]`); const cssClass = data.correct ? 'option-correct' : 'option-incorrect'; selectedLabel.classList.remove('border'); selectedLabel.classList.add(cssClass); }
+    highlightSelectedOption(data) {
+      const selectedLabel = document.querySelector(`label[for="option_${data.selected_option.id}"]`);
+      const cssClass = data.correct ? 'option-correct' : 'option-incorrect';
+      selectedLabel.classList.remove('border');
+      selectedLabel.classList.add(cssClass);
+    }
 
-    highlightCorrectOption(data) { const correctLabel = document.querySelector(`label[for="option_${data.correct_option.id}"]`); correctLabel.classList.remove('border'); correctLabel.classList.add('option-correct'); }
-
-    renderFeedbackContent(data) { this.elements.feedbackContent.innerHTML = this.buildFeedbackHtml(data); }
-
-    buildFeedbackHtml(data) {
-      return `
+    renderFeedbackContent(data) {
+      this.elements.feedbackContent.innerHTML = `
         <div class="row">
           <div class="col-md-12">
             <div class="mb-3">
-              <h6 class="fw-bold">
-                <i class="bi bi-check-circle"></i> Correct Answer: ${data.correct_option.letter}
-              </h6>
+              <h6 class="fw-bold"><i class="bi bi-check-circle"></i> Correct Answer: ${data.correct_option.letter}</h6>
               <p class="mb-0">${data.correct_option.content}</p>
             </div>
           </div>
@@ -1749,19 +1833,27 @@ app/views/questions/take_quiz.html.erb
           <div class="mt-3">
             <h6 class="fw-bold"><i class="bi bi-lightbulb"></i> Explanation:</h6>
             <p class="mb-0">${data.explanation}</p>
-          </div>
-        ` : ''}
+          </div>` : ''
+        }
       `;
     }
 
-    showFeedbackSection() { this.elements.feedbackDiv.classList.remove('d-none'); this.elements.feedbackDiv.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    showFeedbackSection() {
+      this.elements.feedbackDiv.classList.remove('d-none');
+      this.elements.feedbackDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
 
-    goToNextQuestion() { if (!this.answerChecked) { this.showAlert(); return; } const nextIndex = this.currentQuestionIndex + 1; const nextUrl = nextIndex < this.totalQuestions ? `/questions/take_quiz?question_index=${nextIndex}` : '/questions/quiz_results'; window.location.href = nextUrl; }
+    goToNextQuestion() {
+      if (!this.answerChecked) { this.showAlert(); return; }
+      const nextIndex = this.currentQuestionIndex + 1;
+      const nextUrl = nextIndex < this.totalQuestions ? `/questions/take_quiz?question_index=${nextIndex}` : '/questions/quiz_results';
+      window.location.href = nextUrl;
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => { window.quizFeedback = new QuizAnswerFeedback(); });
   function goToNextQuestion() { if (window.quizFeedback) window.quizFeedback.goToNextQuestion(); }
-  
+
   function endQuiz() {
     if (confirm('Are you sure you want to end the quiz? Your progress will be saved and you can view your analytics.')) {
       const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
@@ -1782,6 +1874,7 @@ app/views/questions/take_quiz.html.erb
     }
   }
 </script>
+
 
 
 
@@ -1958,6 +2051,44 @@ app/views/quiz/results.html.erb
 </section>
 
 
+
+app/views/questions/papers.html.erb
+
+<%= render 'shared/navigation' %>
+
+<section class="py-4">
+  <div class="container">
+    <h3 class="fw-bold mb-4">Question Papers</h3>
+
+    <% if @papers.blank? %>
+      <div class="alert alert-info">No imported papers yet.</div>
+    <% else %>
+      <div class="row g-3">
+        <% @papers.each do |p| %>
+          <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+              <div class="card-body d-flex flex-column">
+                <div class="mb-2">
+                  <span class="badge bg-dark me-2"><%= p.question_paper_type %></span>
+                  <span class="badge bg-warning text-dark"><%= p.question_paper_year %></span>
+                </div>
+                <h5 class="fw-semibold mb-1"><%= p.question_paper_name %></h5>
+                <small class="text-muted">Start a quiz using this paper</small>
+
+                <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true, class: "mt-3" do |f| %>
+                  <%= hidden_field_tag :name, p.question_paper_name %>
+                  <%= hidden_field_tag :year, p.question_paper_year %>
+                  <%= hidden_field_tag :type, p.question_paper_type %>
+                  <%= f.submit "Start", class: "btn btn-warning fw-bold text-white" %>
+                <% end %>
+              </div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</section>
 
 
 
@@ -2226,4 +2357,415 @@ end
 
 
 
+app/services/pdf_import_service.rb
 
+class PdfImportService
+  require "net/http"
+  require "json"
+  require "uri"
+
+  def initialize(file_path:, openai_api_key:, metadata: {})
+    @file_path = file_path
+    @api_key   = openai_api_key
+    @meta      = (metadata || {}).symbolize_keys
+  end
+
+  def process!
+    raise "Missing OPENAI_API_KEY" if @api_key.blank?
+    Rails.logger.info "[PdfImportService] process! called"
+
+    raw_text = extract_text(@file_path)
+    Rails.logger.info "[PdfImportService] extracted text length=#{raw_text.length}"
+
+    # 🔹 Fill any missing metadata from text/filename here
+    autofill_missing_metadata_from_text!(raw_text)
+
+    questions = extract_question_blocks(raw_text)
+    Rails.logger.info "[PdfImportService] blocks found=#{questions.size}"
+
+    if questions.empty?
+      Rails.logger.warn "[PdfImportService] no blocks from primary text; trying OCR re-extract"
+      ocr_text = ocr_pdf(@file_path)
+      Rails.logger.info "[PdfImportService] OCR text length=#{ocr_text.length}"
+      autofill_missing_metadata_from_text!(ocr_text) # try again with OCR text
+      questions = extract_question_blocks(ocr_text)
+      Rails.logger.info "[PdfImportService] blocks after OCR=#{questions.size}"
+    end
+
+    saved = 0
+    errors = []
+    preview = []
+
+    questions.each_with_index do |block, i|
+      next if block.blank? || block.length < 25
+
+      ai_data = call_openai(block)
+      next if ai_data["skip"]
+
+      question = save_question(ai_data)
+      saved += 1
+      preview << question.content if preview.size < 5
+      sleep(0.5)
+    rescue => e
+      errors << { index: i + 1, error: e.message }
+      next
+    end
+
+    { saved: saved, errors: errors, preview: preview }
+  end
+
+  private
+
+  def extract_text(path)
+    Rails.logger.info "[PdfImportService] extract_text: trying pdf-reader"
+    reader = PDF::Reader.new(path)
+    text = reader.pages.map(&:text).join("\n").to_s
+    return text unless text.strip.empty? || text.length < 500
+    Rails.logger.warn "[PdfImportService] pdf text too short (#{text.length}); falling back to OCR"
+    ocr_pdf(path)
+  rescue => e
+    Rails.logger.warn "[PdfImportService] pdf-reader failed (#{e.message}); OCR fallback"
+    ocr_pdf(path)
+  end
+
+  def ocr_pdf(path)
+    Rails.logger.info "[PdfImportService] OCR start"
+    text = ""
+    Dir.mktmpdir do |dir|
+      system("pdftoppm -png -r 300 '#{path}' #{dir}/page")
+      Dir.glob("#{dir}/page*.png").sort.each_with_index do |img, idx|
+        Rails.logger.info "[PdfImportService] OCR page #{idx + 1}"
+        text << RTesseract.new(img, lang: "hin+eng").to_s << "\n"
+      end
+    end
+    Rails.logger.info "[PdfImportService] OCR done, length=#{text.length}"
+    text
+  end
+
+  def extract_question_blocks(raw)
+    text = raw.to_s
+              .gsub("\r", "")
+              .gsub(/[ \t]/, " ")
+              .gsub(/[ ]{2,}/, " ")
+              .gsub(/\n{3,}/, "\n\n")
+
+    blocks = []
+    blocks += text.scan(/^\s*(\d{1,3})\.\s*(.+?)(?=^\s*\d{1,3}\.\s|\z)/m).map { |(_, b)| b.strip }
+    if blocks.empty?
+      blocks += text.scan(/^\s*Q\.?\s*\d{1,3}\s*[:\-]?\s*(.+?)(?=^\s*Q\.?\s*\d{1,3}\s*[:\-]?|\z)/mi).map { |(b)| b.strip }
+    end
+    if blocks.empty?
+      blocks += text.scan(/^\s*(?:\(?\d{1,3}\)?\))\s*(.+?)(?=^\s*\(?\d{1,3}\)?\)\s|\z)/m).map { |(b)| b.strip }
+    end
+
+    blocks.map! { |b| b.sub(/(?:\n| )*Ans(?:wer)?\s*[:\-]\s*\(?[A-Da-d]\)?\s*$/i, "").strip }
+    blocks = blocks.select { |b| b.length >= 30 }
+
+    Rails.logger.info "[PdfImportService] Found #{blocks.size} question blocks (after normalization)"
+    blocks.each_with_index { |b, i| Rails.logger.info "[PdfImportService] Block #{i + 1} size=#{b.size}" }
+    blocks
+  end
+
+  def call_openai(block)
+    uri = URI("https://api.openai.com/v1/chat/completions")
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.read_timeout = 90
+    http.open_timeout = 30
+
+    prompt = <<~PROMPT
+      Extract UPSC-style MCQ details in JSON only. If the text is not a valid MCQ, respond exactly with {"skip": true}.
+
+      Input text:
+      #{block}
+
+      Return strictly one JSON object with these keys:
+      {
+        "question": "full stem with any data given",
+        "subject": "e.g., Indian Polity / Economy / History / Geography / Environment / Science / Current Affairs / CSAT",
+        "topic": "concise topic",
+        "options": ["A text", "B text", "C text", "D text"],
+        "correct_index": 0,
+        "hint": "short hint",
+        "explanation": "why the correct option is right; why others are wrong (brief)",
+        "difficulty": "easy|medium|hard"
+      }
+    PROMPT
+
+    req = Net::HTTP::Post.new(uri)
+    req["Authorization"] = "Bearer #{@api_key}"
+    req["Content-Type"] = "application/json"
+    req.body = {
+      model: "gpt-4.1",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.2
+    }.to_json
+
+    Rails.logger.info "[PdfImportService] OpenAI request..."
+    res = http.request(req)
+    return({ "skip" => true }) unless res.is_a?(Net::HTTPSuccess)
+
+    data = JSON.parse(res.body).dig("choices", 0, "message", "content").to_s
+    parsed = parse_json(data)
+    parsed || { "skip" => true }
+  rescue => e
+    Rails.logger.error "[PdfImportService] OpenAI call failed: #{e.message}"
+    { "skip" => true }
+  end
+
+  def parse_json(text)
+    cleaned = text.to_s.gsub(/```json|```/, "").strip
+    JSON.parse(cleaned)
+  rescue
+    if (m = cleaned.match(/\{.*\}/m))
+      JSON.parse(m[0]) rescue { "skip" => true }
+    else
+      { "skip" => true }
+    end
+  end
+
+  def save_question(ai)
+    Question.transaction do
+      q = Question.create!(
+        content: ai["question"],
+        subject: ai["subject"],
+        topic: ai["topic"],
+        hint: ai["hint"],
+        explanation: ai["explanation"],
+        difficulty: ai["difficulty"],
+        source_tag: @meta[:source_tag],
+        question_paper_date: @meta[:question_paper_date],
+        question_paper_type: @meta[:question_paper_type],
+        question_paper_year: @meta[:question_paper_year],
+        question_paper_name: @meta[:question_paper_name],
+        question_langage_name: @meta[:question_langage_name]
+      )
+
+      opts = (ai["options"] || []).first(4).map { |opt| q.options.create!(content: opt) }
+      raise "Need 4 options, got #{opts.size}" if opts.size < 4
+
+      idx = ai["correct_index"].to_i
+      raise "correct_index out of range: #{idx}" unless idx.between?(0, opts.size - 1)
+
+      q.update!(correct_option: opts[idx])
+      q
+    end
+  rescue ActiveRecord::RecordInvalid => e
+    raise "DB validation failed: #{e.record.class} #{e.record.errors.full_messages.join(', ')}"
+  end
+
+  # -----------------------
+  # Auto-fill helpers
+  # -----------------------
+  def autofill_missing_metadata_from_text!(text)
+    # Language guess by unicode range
+    @meta[:question_langage_name] ||= guess_language(text)
+
+    # Year in text
+    if @meta[:question_paper_year].blank?
+      if (m = text.match(/\b(19|20)\d{2}\b/))
+        @meta[:question_paper_year] = m[0]
+      end
+    end
+
+    # Date in text
+    if @meta[:question_paper_date].blank?
+      if (m = text.match(/\b(20\d{2}|19\d{2})[-\/.](0[1-9]|1[0-2])[-\/.](0[1-9]|[12]\d|3[01])\b/))
+        @meta[:question_paper_date] = m[0]
+      elsif (m = text.match(/\b(0[1-9]|[12]\d|3[01])[-\/.](0[1-9]|1[0-2])[-\/.](20\d{2}|19\d{2})\b/))
+        @meta[:question_paper_date] = m[0]
+      end
+    end
+
+    # Paper type (fallback via filename if needed)
+    if @meta[:question_paper_type].blank?
+      fn = File.basename(@file_path.to_s)
+      @meta[:question_paper_type] =
+        if fn.match?(/CSAT|Paper[\s\-_]*II/i) || text.match?(/CSAT|Paper\s*II/i)
+          "Prelims – Paper II"
+        else
+          "Prelims – Paper I"
+        end
+    end
+
+    # Name and source_tag defaults
+    if @meta[:question_paper_name].blank?
+      @meta[:question_paper_name] = File.basename(@file_path.to_s, File.extname(@file_path.to_s)).tr("_", " ").strip
+    end
+    @meta[:source_tag] ||= @meta[:question_paper_name]
+  end
+
+  def guess_language(text)
+    return "Hindi"   if text.to_s.match?(/\p{Devanagari}/)
+    "English"
+  end
+end
+
+
+
+
+
+app/services/question_generator_service.rb
+
+
+
+class QuestionGeneratorService
+  require 'net/http'
+  require 'json'
+  require 'uri'
+  require 'yaml'
+
+  def initialize(api_key)
+    @api_key = api_key
+    @base_url = 'https://api.openai.com/v1/chat/completions'
+  end
+
+  def generate_questions(count: 5, paper: 'Paper I – General Studies', topics: [])
+    prompt = build_prompt(count, paper, topics)
+
+    response = call_openai_api(prompt)
+
+    if response['error']
+      raise StandardError, "OpenAI API Error: #{response['error']['message']}"
+    end
+
+    content = response['choices'][0]['message']['content']
+    parse_and_save_questions(content)
+  end
+
+  private
+
+  def build_prompt(count, paper, topics)
+    prompts_config = load_prompts['upsc_question_generator']
+    
+    topics_text = topics.any? ? "Focus on these topics: #{topics.join(', ')}." : ""
+
+    count_str  = count.to_s.force_encoding('UTF-8')
+    paper_str  = paper.to_s.force_encoding('UTF-8')
+    topics_str = topics_text.to_s.force_encoding('UTF-8')
+
+    prompt = <<~PROMPT
+      #{prompts_config['system_prompt'].strip}
+
+      Generate #{count_str} multiple-choice questions for #{paper_str}.
+      #{topics_str}
+
+      #{prompts_config['requirements'].strip}
+
+      #{prompts_config['json_format'].strip}
+    PROMPT
+
+    prompt.force_encoding('UTF-8')
+  end
+
+  def self.available_topics(paper_type = 'general_studies')
+    prompts = YAML.load_file(Rails.root.join('config', 'prompts.yml'))
+    prompts['upsc_question_generator']['topics'][paper_type] || []
+  end
+
+  def self.available_papers
+    prompts = YAML.load_file(Rails.root.join('config', 'prompts.yml'))
+    prompts['upsc_question_generator']['paper_types']
+  end
+
+  def load_prompts
+    prompts = YAML.load_file(Rails.root.join('config', 'prompts.yml'))
+    prompts.each do |key, value|
+      if value.is_a?(Hash)
+        value.each do |k, v|
+          value[k] = v.force_encoding('UTF-8') if v.is_a?(String)
+        end
+      end
+    end
+    prompts
+  end
+
+  def call_openai_api(prompt)
+    uri = URI(@base_url)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE if Rails.env.development?
+
+
+    http.read_timeout = 120
+    http.open_timeout = 30
+
+    request = Net::HTTP::Post.new(uri)
+    request['Authorization'] = "Bearer #{@api_key}"
+    request['Content-Type'] = 'application/json'
+
+    request.body = {
+      model: 'gpt-4.1',
+      messages: [
+        {
+          role: 'user',
+          content: prompt
+        }
+      ],
+      temperature: 0.7,
+      max_tokens: 30000
+    }.to_json
+
+    response = http.request(request)
+
+    if response.code.to_i >= 400
+      error_data = JSON.parse(response.body) rescue { 'error' => { 'message' => "HTTP #{response.code}" } }
+      raise StandardError, "API Error: #{error_data['error']['message']}"
+    end
+
+    JSON.parse(response.body)
+  rescue Net::ReadTimeout, Timeout::Error => e
+    Rails.logger.error "OpenAI API timeout: #{e.message}"
+    raise e
+  rescue JSON::ParserError => e
+    Rails.logger.error "Invalid JSON response: #{e.message}"
+    raise StandardError, "Invalid response from question generator"
+  end
+
+  def parse_and_save_questions(json_content)
+    clean_json = json_content.gsub(/```json\n?/, '').gsub(/```\n?/, '').strip
+    questions_data = JSON.parse(clean_json)
+
+    saved_questions = []
+
+    questions_data.each do |question_data|
+      begin
+        question = create_question_from_data(question_data)
+        saved_questions << question if question
+      rescue => e
+        Rails.logger.error "Error saving question: #{e.message}"
+        Rails.logger.error "Question data: #{question_data}"
+      end
+    end
+
+    saved_questions
+  end
+
+  def create_question_from_data(data)
+    question = Question.create!(
+      content: data['question'].to_s.force_encoding('UTF-8'),
+      subject: data['subject'].to_s.force_encoding('UTF-8'),
+      topic: data['topic'].to_s.force_encoding('UTF-8'),
+      hint: data['hint'].to_s.force_encoding('UTF-8'),
+      explanation: data['explanation'].to_s.force_encoding('UTF-8'),
+      difficulty: data['difficulty'].to_s.force_encoding('UTF-8'),
+      source_tag: data['source_tag'].to_s.force_encoding('UTF-8')
+    )
+
+    options = []
+    data['options'].each do |option_content|
+      options << question.options.create!(
+        content: option_content.to_s.force_encoding('UTF-8')
+      )
+    end
+
+    correct_index = data['correct_index']
+    if correct_index >= 0 && correct_index < options.length
+      question.update!(correct_option: options[correct_index])
+    else
+      raise "Invalid correct_index: #{correct_index}"
+    end
+
+    question
+  end
+end
