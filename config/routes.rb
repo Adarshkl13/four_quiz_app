@@ -28,4 +28,12 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
   get "manifest"       => "rails/pwa#manifest",        as: :pwa_manifest
+
+
+  get "/about",            to: "home#about",            as: :about
+  get "/pricing",          to: "home#pricing",          as: :pricing
+  get "/privacy_policy",   to: "home#privacy_policy",   as: :privacy_policy
+  get "/terms_of_service", to: "home#terms_of_service", as: :terms_of_service
+  resources :contacts, only: [:new, :create]
+  get "/contact", to: "contacts#new", as: :contact
 end

@@ -1,11 +1,13 @@
-<div class="container-fluid min-vh-100 bg-white d-flex">
+<div class="container-fluid min-vh-100 bg-white d-flex auth-page">
   <div class="row g-0 flex-fill">
+    <!-- LEFT: form -->
     <div class="col-12 col-lg-6 d-flex flex-column justify-content-center align-items-center text-center px-4">
       <%= image_tag "Group 129.svg", alt: "QuizGrad Logo", class: "main-logo mb-4" %>
       <h2 class="mb-1">Forgot Password?</h2>
       <p class="mb-4">No worries! Enter your email and we'll send you reset instructions.</p>
 
-      <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post, class: "w-100", style: "max-width:400px;" }) do |f| %>
+      <%= form_for(resource, as: resource_name, url: password_path(resource_name),
+            html: { method: :post, class: "w-100", style: "max-width:400px;" }) do |f| %>
         <%= render "devise/shared/error_messages", resource: resource %>
         
         <div class="mb-4 text-start">
@@ -13,19 +15,49 @@
           <%= f.email_field :email, autofocus: true, autocomplete: "email", class: "form-control" %>
         </div>
 
-        <div class="row g-2">
-          <div class="col-6 d-grid">
-            <%= f.submit "Send Instructions", class: "btn btn-warning btn-lg w-100" %>
-          </div>
-          <div class="col-6 d-grid">
-            <%= link_to "Back to Login", new_session_path(resource_name), class: "btn btn-outline-warning btn-lg w-100" %>
-          </div>
+        <!-- BUTTONS: one line, same style as login/signup -->
+        <div class="btn-row mt-3">
+          <%= f.submit "Send Instructions", class: "btn btn-warning btn-lg" %>
+          <%= link_to "Back to Login", new_session_path(resource_name), class: "btn btn-outline-warning btn-lg" %>
         </div>
       <% end %>
     </div>
 
+    <!-- RIGHT: illustration -->
     <div class="col-12 col-lg-6 d-flex justify-content-center align-items-center bg-light">
       <%= image_tag "graduate.svg", alt: "Quiz illustration", class: "img-fluid main-illustration" %>
     </div>
   </div>
 </div>
+
+<style>
+/* mobile layout + prevent horizontal scroll */
+@media (max-width: 768px) {
+  .container-fluid.min-vh-100 { overflow-x: hidden; }
+  .container-fluid .row { flex-direction: column !important; }
+  .col-12.col-lg-6.bg-light {
+    display: flex !important; justify-content: center; align-items: center; padding: 1.5rem 0;
+  }
+  .main-illustration { max-width: 80%; height: auto; }
+  .main-logo { max-width: 160px; height: auto; }
+  .form-control, .btn { font-size: 0.95rem; }
+  .auth-page { padding-top: 20px !important; } /* ✅ adds breathing room under navbar on mobile */
+}
+
+/* keep buttons in one horizontal line */
+.btn-row {
+  display: flex; gap: 10px; justify-content: center; align-items: stretch;
+}
+.btn-row .btn {
+  flex: 1 1 0;
+  white-space: nowrap;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+/* optional: stack on ultra-narrow screens */
+@media (max-width: 340px) {
+  .btn-row { flex-wrap: wrap; }
+  .btn-row .btn { flex: 1 1 100%; }
+}
+</style>

@@ -8,36 +8,66 @@
       </div>
 
       <!-- Overall (All Attempts) -->
-      <div class="row text-center mb-4">
-        <div class="col-md-3 mb-3">
-          <div class="bg-warning rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
-            <i class="bi bi-trophy text-white" style="font-size: 1.5rem;"></i>
-          </div>
-          <h3 class="fw-bold mb-1"><%= @overall_score %>%</h3>
-          <small class="text-muted">Overall Score</small>
-        </div>
-        <div class="col-md-3 mb-3">
-          <div class="bg-success rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
-            <i class="bi bi-check-circle text-white" style="font-size: 1.5rem;"></i>
-          </div>
-          <h3 class="fw-bold mb-1"><%= @correct_attempts %></h3>
-          <small class="text-muted">Correct Answers</small>
-        </div>
-        <div class="col-md-3 mb-3">
-          <div class="bg-danger rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
-            <i class="bi bi-x-circle text-white" style="font-size: 1.5rem;"></i>
-          </div>
-          <h3 class="fw-bold mb-1"><%= @total_attempts - @correct_attempts %></h3>
-          <small class="text-muted">Incorrect Answers</small>
-        </div>
-        <div class="col-md-3 mb-3">
-          <div class="bg-info rounded-circle p-3 mb-2 mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
-            <i class="bi bi-question-circle text-white" style="font-size: 1.5rem;"></i>
-          </div>
-          <h3 class="fw-bold mb-1"><%= @total_attempts %></h3>
-          <small class="text-muted">Total Questions</small>
-        </div>
+<div class="text-center mb-4">
+  <div class="d-flex justify-content-between align-items-center overflow-auto px-2 analytics-scroll">
+    
+    <!-- Overall Score -->
+    <div class="analytics-item text-center flex-shrink-0 mx-3">
+      <div class="bg-warning rounded-circle d-flex align-items-center justify-content-center mx-auto mb-2" style="width:45px; height:45px;">
+        <i class="bi bi-trophy text-white" style="font-size:1.5rem;"></i>
       </div>
+      <h6 class="fw-bold mb-1"><%= @overall_score %>%</h6>
+      <small class="text-muted">Overall</small>
+    </div>
+
+    <!-- Correct -->
+    <div class="analytics-item text-center flex-shrink-0 mx-3">
+      <div class="bg-success rounded-circle d-flex align-items-center justify-content-center mx-auto mb-2" style="width:45px; height:45px;">
+        <i class="bi bi-check-circle text-white" style="font-size:1.5rem;"></i>
+      </div>
+      <h6 class="fw-bold mb-1"><%= @correct_attempts %></h6>
+      <small class="text-muted">Correct</small>
+    </div>
+
+    <!-- Incorrect -->
+    <div class="analytics-item text-center flex-shrink-0 mx-3">
+      <div class="bg-danger rounded-circle d-flex align-items-center justify-content-center mx-auto mb-2" style="width:45px; height:45px;">
+        <i class="bi bi-x-circle text-white" style="font-size:1.5rem;"></i>
+      </div>
+      <h6 class="fw-bold mb-1"><%= @total_attempts - @correct_attempts %></h6>
+      <small class="text-muted">Incorrect</small>
+    </div>
+
+    <!-- Total -->
+    <div class="analytics-item text-center flex-shrink-0 mx-3">
+      <div class="bg-info rounded-circle d-flex align-items-center justify-content-center mx-auto mb-2" style="width:45px; height:45px;">
+        <i class="bi bi-question-circle text-white" style="font-size:1.5rem;"></i>
+      </div>
+      <h6 class="fw-bold mb-1"><%= @total_attempts %></h6>
+      <small class="text-muted">Total</small>
+    </div>
+    
+  </div>
+</div>
+
+<style>
+  /* Keep everything in one horizontal line with smooth scroll */
+  .analytics-scroll {
+    white-space: nowrap;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .analytics-scroll::-webkit-scrollbar {
+    display: none; /* hide scrollbar for mobile */
+  }
+
+  .analytics-item {
+    scroll-snap-align: center;
+  }
+</style>
+
+
 
       
       <!-- ================= DAILY QUIZ (EACH ATTEMPT IN SEPARATE CARD) ================= -->
