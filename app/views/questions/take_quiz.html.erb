@@ -1,5 +1,3 @@
-
-
 <section class="py-3 mt-3">
   <div class="container-fluid">
     <div class="row justify-content-center">
@@ -10,18 +8,15 @@
             <div class="d-flex justify-content-between align-items-center mb-2">
               <div>
                 <% if @mode == 'paper' %>
-                  <h6 class="mb-0 fw-semibold">
-                    Question Paper – <%= @paper_meta['type'] %> (<%= @paper_meta['year'] %>)
+                  <h6 class="text-muted">
+                    <%= @paper_meta['name'] %>
                   </h6>
-                  <small class="text-muted">
-                    <%= @paper_meta['name'] %> • Question <%= @current_question_index + 1 %> of <%= @total_questions %>
-                  </small>
                 <% else %>
                   <h6 class="mb-0 fw-semibold">Daily Quiz - <%= Date.current.strftime("%B %d, %Y") %></h6>
                   <small class="text-muted">Question <%= @current_question_index + 1 %> of <%= @total_questions %></small>
                 <% end %>
               </div>
-              <span class="badge bg-warning text-dark fw-semibold"><%= @progress %>% Complete</span>
+              <p class="badge bg-warning text-dark fw-semibold"><%= @progress %>% Complete</p>
             </div>
             <div class="progress" style="height: 8px;">
               <div class="progress-bar bg-warning" role="progressbar" style="width: <%= @progress %>%"
@@ -29,30 +24,20 @@
             </div>
           </div>
         </div>
-
+        
         <!-- Question Card -->
         <div class="card shadow-sm">
           <div class="card-header bg-warning text-dark">
             <div class="d-flex justify-content-between align-items-center">
               <h5 class="mb-0 fw-bold text-white"><i class="bi bi-question-circle"></i> Question <%= @current_question_index + 1 %></h5>
               <div>
-                <span class="badge bg-white text-dark me-2"><%= @current_question.subject %></span>
-                <span class="badge bg-dark text-white me-2"><%= @current_question.topic %></span>
                 <span class="badge bg-<%= @current_question.difficulty == 'easy' ? 'success' : @current_question.difficulty == 'medium' ? 'warning' : 'danger' %>"><%= @current_question.difficulty.titleize %></span>
               </div>
             </div>
           </div>
 
           <div class="card-body p-4">
-            <h6 class="card-title mb-4 fs-4 fw-semibold"><%= @current_question.content %></h6>
-
-            <% if @current_question.hint.present? %>
-              <div class="alert alert-info mb-4" style="display: none;">
-                <div class="d-flex align-items-center"><i class="bi bi-lightbulb me-2"></i><strong>Hint:</strong></div>
-                <div class="mt-2"><%= @current_question.hint %></div>
-              </div>
-            <% end %>
-
+            <h6 class="card-title mb-4 fs-4 fw-semibold"><%= @current_question.content %></h6>            
             <div id="options-container" class="row">
               <% @current_question.options.each_with_index do |option, index| %>
                 <div class="col-md-6 mb-3">
@@ -66,6 +51,24 @@
                 </div>
               <% end %>
             </div>
+           
+            <% if @current_question.hint.present? %>
+              <div class="mb-3">
+                <button
+                  type="button"
+                  id="hint-toggle"
+                  class="btn btn-outline-warning btn-sm fw-semibold">
+                  💡 Show Hint
+                </button>
+              </div>
+
+              <div id="hint-box" class="alert alert-info d-none mb-4">
+                <div class="d-flex align-items-center">
+                  <i class="bi bi-lightbulb me-2"></i><strong>Hint:</strong>
+                </div>
+                <div class="mt-2"><%= @current_question.hint %></div>
+              </div>
+            <% end %>
 
             <!-- Answer Feedback Section -->
             <div id="answer-feedback" class="d-none mt-4">
@@ -78,18 +81,95 @@
             <!-- Alert for required field -->
             <div id="answer-alert" class="alert alert-warning d-none mt-4" role="alert"><i class="bi bi-exclamation-triangle"></i><strong>Please select an answer</strong> to see the feedback.</div>
 
-            <div class="d-grid gap-2 mt-4">
-              <button type="button" class="btn btn-warning btn-lg fw-bold text-white shadow-sm" id="next-btn" onclick="goToNextQuestion()" disabled>Next Question</button>
-              <button type="button" class="btn btn-outline-danger btn-sm" onclick="endQuiz()">End Quiz Early</button>
-            </div>
+            <div class="d-flex justify-content-between align-items-center gap-3 mt-4" id="nav-buttons">
+  <button
+    type="button"
+    class="btn btn-outline-secondary fw-bold flex-fill btn-nav"
+    id="back-btn"
+    onclick="goToPreviousQuestion()">
+    ← Back
+  </button>
+
+  <button
+    type="button"
+    class="btn btn-warning fw-bold text-white shadow-sm flex-fill btn-nav"
+    id="next-btn"
+    onclick="goToNextQuestion()"
+    disabled>
+    Next Question →
+  </button>
+</div>
+
+<button
+  type="button"
+  class="btn btn-outline-danger btn-sm mt-3 w-100"
+  onclick="endQuiz()">
+  End Quiz Early
+</button>
+
+
+
+
           </div>
         </div>
-
-        <div class="text-center mt-4"><small class="text-muted"><i class="bi bi-info-circle"></i> You cannot go back to previous questions. Make sure you're confident with your answer.</small></div>
       </div>
     </div>
   </div>
 </section>
+
+<style>
+.py-3 {
+  padding-top: 0rem !important;
+  padding-bottom: 0rem !important;
+}
+
+.fs-4 {
+    font-size: calc(1.1rem + 0.3vw) !important;
+}
+
+.mb-4 {
+    margin-bottom: 0.5rem !important;
+}
+
+.p-3 {
+    padding: 0.7rem !important;
+}
+    .p-4 {
+    padding: 1.2rem !important;
+}
+
+.btn-nav {
+  height: 52px;
+  font-size: 1rem;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-outline-secondary {
+  border-width: 2px;
+}
+
+.btn-warning {
+  border: 2px solid #ffc107;
+  background-color: #ffc107;
+  color: #fff !important;
+}
+.btn-warning:hover {
+  background-color: #e6ae00;
+  border-color: #e6ae00;
+}
+
+/* Center the "Next" button when Back is hidden */
+#nav-buttons.single-btn {
+  justify-content: center !important;
+}
+
+
+
+</style>
+
 
 <script>
   class QuizAnswerFeedback {
@@ -201,6 +281,20 @@
       window.location.href = nextUrl;
     }
   }
+    document.addEventListener('DOMContentLoaded', () => {
+    window.quizFeedback = new QuizAnswerFeedback();
+
+    const hintBtn = document.getElementById('hint-toggle');
+    const hintBox = document.getElementById('hint-box');
+    if (hintBtn && hintBox) {
+      hintBtn.addEventListener('click', () => {
+        const hidden = hintBox.classList.toggle('d-none');
+        hintBtn.textContent = hidden ? '💡 Show Hint' : '🙈 Hide Hint';
+      });
+    }
+  });
+
+
 
   document.addEventListener('DOMContentLoaded', () => { window.quizFeedback = new QuizAnswerFeedback(); });
   function goToNextQuestion() { if (window.quizFeedback) window.quizFeedback.goToNextQuestion(); }
@@ -224,4 +318,37 @@
       });
     }
   }
+
+  document.addEventListener('DOMContentLoaded', () => {
+  window.quizFeedback = new QuizAnswerFeedback();
+
+  const backBtn = document.getElementById('back-btn');
+  const navBtns = document.getElementById('nav-buttons');
+
+  if (<%= @current_question_index %> === 0 && backBtn) {
+    backBtn.style.display = 'none';
+    navBtns.classList.add('single-btn');
+  }
+});
+
+
+  function goToPreviousQuestion() {
+    const currentIndex = <%= @current_question_index %>;
+    if (currentIndex > 0) {
+      const prevUrl = `/questions/take_quiz?question_index=${currentIndex - 1}`;
+      window.location.href = prevUrl;
+    } else {
+      alert("You’re at the first question!");
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    window.quizFeedback = new QuizAnswerFeedback();
+    const backBtn = document.getElementById('back-btn');
+    if (<%= @current_question_index %> === 0 && backBtn) {
+      backBtn.style.visibility = 'hidden';
+    }
+  });
+
+
 </script>

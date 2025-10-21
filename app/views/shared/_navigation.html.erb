@@ -1,6 +1,9 @@
-<nav class="navbar navbar-expand-md bg-white py-3 shadow-sm d-none d-md-block">
+<nav class="navbar navbar-expand-md bg-white py-3 shadow-sm d-none d-md-block sticky-top app-webnav">
   <div class="container-fluid px-0 px-md-3">
-    <%= link_to image_tag("Group 129.svg", alt: "QuizGrad", class: "navbar-brand small-logo ms-0 ms-md-3"), root_path %>
+    
+  <%= link_to root_path, class: "navbar-brand ms-0 ms-md-3" do %>
+  <%= image_tag "Group 129.svg", alt: "QuizGrad Logo", class: "small-logo" %>
+<% end %>
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
       <span class="navbar-toggler-icon"></span>
@@ -8,19 +11,112 @@
 
     <div class="collapse navbar-collapse" id="mainNav">
       <ul class="navbar-nav ms-auto gap-4 align-items-center me-0 me-md-5">
-        <li class="nav-item"><%= link_to "How it works?", "#", class: "nav-link text-secondary" %></li>
-        <li class="nav-item"><%= link_to "Features", "#", class: "nav-link text-secondary" %></li>
-        <li class="nav-item"><%= link_to "About us", "#", class: "nav-link text-secondary" %></li>
+         
+       
+        <li class="nav-item">
+          <%= link_to latest_attempt_analytics_analytics_path, class: "nav-link #{'active' if current_page?(latest_attempt_analytics_analytics_path)}" do %>
+            <i class="bi bi-activity"></i><span class="label">Analytics</span>
+          <% end %>
+        </li>
 
-        <% if user_signed_in? %>
-          <li class="nav-item">
-            <%= button_to "Sign Out", destroy_user_session_path, method: :delete,
-                  class: "btn btn-warning rounded-pill px-4", form: { class: "d-inline" } %>
-          </li>
-        <% else %>
-          <li class="nav-item"><%= link_to "Login", new_user_session_path, class: "btn btn-warning px-4" %></li>
-        <% end %>
+        <!-- Quick Quiz as POST (matches mobile) -->
+        <li class="nav-item">
+          <%= form_with url: start_daily_quiz_questions_path,
+                        method: :post,
+                        class: "nav-quick-form",
+                        local: true do %>
+            <button type="submit" class="nav-link nav-link-cta">
+              <i class="bi bi-lightning-charge me-1"></i>Daily Question 
+            </button>
+          <% end %>
+        </li>
+
+        <li class="nav-item">
+          <%= link_to papers_questions_path, class: "nav-link #{'active' if request.path == papers_questions_path}" do %>
+            <i class="bi bi-journal-text"></i><span class="label">Question Papers</span>
+          <% end %>
+        </li>
+
+        <li class="nav-item">
+  <% if user_signed_in? %>
+    <%= link_to edit_user_registration_path,
+        class: "nav-link #{'active' if current_page?(edit_user_registration_path)}" do %>
+      <i class="bi bi-person-circle me-1"></i>
+      <span class="label">Profile</span>
+    <% end %>
+  <% else %>
+    <%= link_to "Login", new_user_session_path,
+        class: "btn btn-warning px-4 fw-semibold" %>
+  <% end %>
+</li>
+
+       
+        
       </ul>
     </div>
   </div>
 </nav>
+
+
+
+<style>
+/* Desktop navbar sizing to match mobile feel */
+.app-webnav .small-logo { height: 78px; }
+.app-webnav .brand-text { font-size: 1.1rem; }
+
+/* Base link look */
+.app-webnav .nav-link,
+.app-webnav .nav-quick-form .nav-link-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: #4b4b4b;
+  font-weight: 600;          /* keep bold-ish but not huge */
+  line-height: 1;
+  padding: .5rem .25rem;
+  border-radius: .5rem;
+}
+
+/* Smaller label text */
+.app-webnav .nav-link .label,
+.app-webnav .nav-quick-form .nav-link-cta .label {
+  font-size: 0.92rem;        /* << smaller text */
+  letter-spacing: .1px;
+}
+
+/* Smaller icons */
+.app-webnav .nav-link i,
+.app-webnav .nav-quick-form .nav-link-cta i {
+  font-size: 1rem;           /* default ~16px */
+}
+
+/* Active / hover colors */
+.app-webnav .nav-link:hover,
+.app-webnav .nav-quick-form .nav-link-cta:hover { color: #000; }
+.app-webnav .nav-link.active { color: #ffc107; }
+
+/* Daily Question (POST) behaves like a nav link */
+.nav-quick-form { display: contents; }
+.nav-quick-form .nav-link-cta {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  cursor: pointer;
+  color: #198754;            /* green accent like mobile CTA */
+  font-weight: 700;
+  padding: .5rem .25rem;
+  border-radius: .5rem;
+}
+.nav-quick-form .nav-link-cta:hover { text-decoration: underline; }
+
+.app-webnav .nav-link:hover {
+  color: #000;
+}
+
+/* Only show this navbar on md+ (mobile nav already has d-md-none) */
+@media (max-width: 767.98px) {
+  .app-webnav { display: none !important; }
+}
+
+</style>

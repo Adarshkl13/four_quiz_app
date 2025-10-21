@@ -16,12 +16,17 @@
     </li>
 
     <li>
-      <%= link_to start_daily_quiz_questions_path, method: :post, data: { turbo: false },
-                  class: "mobile-topbar__link mobile-topbar__cta" do %>
+    <%= form_with url: start_daily_quiz_questions_path,
+                    method: :post,
+                    class: "mobile-topbar__form",
+                    local: true do %>
+        <button type="submit" class="mobile-topbar__link mobile-topbar__cta">
         <i class="bi bi-lightning-charge"></i>
         <span>Quick Quiz</span>
-      <% end %>
+        </button>
+    <% end %>
     </li>
+
 
     <li>
       <%= link_to papers_questions_path,
@@ -97,6 +102,52 @@
 /* Make space below content so top bar doesn’t overlap */
 @media (max-width: 767.98px) {
   body { padding-top: calc(65px + env(safe-area-inset-top)); }
+}
+
+/* Make the POST form behave like a plain link inside the grid */
+.mobile-topbar__form {
+  display: contents;              /* don't break the 5-column grid */
+}
+
+/* Remove native button look (iOS/Safari/Chrome) */
+.mobile-topbar__form button {
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Apply the same layout/spacing as .mobile-topbar__link <a> */
+.mobile-topbar__form button.mobile-topbar__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 6px 0;
+  border-radius: 12px;
+  color: #000300;
+}
+
+/* Icon size matches the others */
+.mobile-topbar__form button.mobile-topbar__link i {
+  font-size: 20px;
+  line-height: 1;
+}
+
+
+/* Remove focus outlines/box shadows that create the gray pill look */
+.mobile-topbar__form button:focus,
+.mobile-topbar__form button:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 

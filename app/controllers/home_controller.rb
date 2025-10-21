@@ -2,6 +2,14 @@
 
 class HomeController < ApplicationController
   def index
-    # This will render the header page
   end
+
+  def about
+    # ensure @contact exists for the form and for showing errors if we re-render here
+    @contact ||= Contact.new
+  end
+
+  # (Optional) stubs if you linked these pages
+  def privacy_policy; end
+  def terms_of_service; end
 end

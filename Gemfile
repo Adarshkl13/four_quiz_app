@@ -21,6 +21,9 @@ gem "jbuilder"
 gem 'rtesseract'     # OCR
 gem 'pdf-reader'     # Extract digital text
 gem "certified"
+# cron job
+gem "whenever", require: false
+
 # Use Kredis to get higher-level data types in Redis [https://github.com/rails/kredis]
 # gem "kredis"
 
