@@ -5,18 +5,19 @@ class Question < ApplicationRecord
   has_many :user_attempts, dependent: :destroy
   has_many :users, through: :user_attempts
 
-  # ---- NEW SCOPES ----
+  # Questions created "today"
   scope :today, -> { where(created_at: Date.current.all_day) }
 
-  scope :from_paper, ->(name: nil, year: nil, type: nil) do
-    rel = where.not(question_paper_name: nil)
-    rel = rel.where(question_paper_name: name) if name.present?
-    rel = rel.where(question_paper_year: year) if year.present?
-    rel = rel.where(question_paper_type: type) if type.present?
+  # Filter by a paper’s name/year/type
+  scope :from_paper, ->(opts = {}) {
+    rel = where.not(question_paper_name: [nil, ""])
+    rel = rel.where(question_paper_name: opts[:name]) if opts[:name].present?
+    rel = rel.where(question_paper_year:  opts[:year]) if opts[:year].present?
+    rel = rel.where(question_paper_type:  opts[:type]) if opts[:type].present?
     rel
-  end
+  }
 
-  # Distinct list of available papers (for the “Question Paper” picker)
+  # Distinct list for the “Question Papers” page
   def self.available_papers
     select(:question_paper_name, :question_paper_year, :question_paper_type)
       .where.not(question_paper_name: nil)
