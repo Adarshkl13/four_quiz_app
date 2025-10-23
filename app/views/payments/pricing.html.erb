@@ -1,0 +1,70 @@
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <h2 class="fw-bold mb-2">Go Premium</h2>
+          <p class="text-muted mb-4">Unlimited Daily Quizzes & Question Papers. One-time ₹44.</p>
+
+          <ul class="list-unstyled mb-4">
+            <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i> Unlimited daily quizzes</li>
+            <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i> Unlimited question paper attempts</li>
+            <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i> Support continuous updates</li>
+          </ul>
+
+          <div class="d-flex align-items-center mb-4">
+            <h3 class="fw-bold mb-0 me-3">₹44</h3>
+            <span class="text-muted">one-time</span>
+          </div>
+
+          <% if current_user.premium? %>
+            <button class="btn btn-success btn-lg" disabled>You're Premium</button>
+          <% else %>
+            <button class="btn btn-warning btn-lg text-white fw-bold pay-now" data-amount="44">
+              Buy Premium for ₹44
+            </button>
+          <% end %>
+        </div>
+      </div>
+
+      <p class="text-muted small mt-3">
+        Payments are processed by Cashfree. You’ll be redirected back here once completed.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const btn = document.querySelector(".pay-now");
+    if (!btn) return;
+
+    const cashfree = Cashfree({ mode: "<%= Rails.env.production? ? 'production' : 'sandbox' %>" });
+
+    btn.addEventListener("click", function () {
+      const amount = this.getAttribute("data-amount");
+      this.disabled = true;
+      this.innerText = "Processing...";
+
+      fetch(`/payments/create`, {
+        method: "POST",
+        headers: { "Accept": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
+        body: JSON.stringify({ amount: amount })
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.payment_session_id) {
+          cashfree.checkout({ paymentSessionId: data.payment_session_id, redirectTarget: "_self" });
+        } else {
+          alert("Failed to initiate payment.");
+          btn.disabled = false; btn.innerText = "Buy Premium for ₹44";
+        }
+      })
+      .catch(() => {
+        alert("Something went wrong.");
+        btn.disabled = false; btn.innerText = "Buy Premium for ₹44";
+      });
+    });
+  });
+</script>

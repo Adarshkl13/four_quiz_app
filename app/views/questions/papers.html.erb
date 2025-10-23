@@ -11,17 +11,19 @@
             <div class="card shadow-sm h-100">
               <div class="card-body d-flex flex-column">
                 <div class="mb-2">
-                  <span class="badge bg-dark me-2"><%= p.question_paper_type %></span>
                   <span class="badge bg-warning text-dark"><%= p.question_paper_year %></span>
                 </div>
                 <h5 class="fw-semibold mb-1"><%= p.question_paper_name %></h5>
-                <small class="text-muted">Start a quiz using this paper</small>
+                <small class="text-muted">
+                  <%= p.try(:questions_count) || "" %> Start a quiz using this paper
+                </small>
 
-                <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true, class: "mt-3" do |f| %>
-                  <%= hidden_field_tag :name, p.question_paper_name %>
-                  <%= hidden_field_tag :year, p.question_paper_year %>
-                  <%= hidden_field_tag :type, p.question_paper_type %>
-                  <%= f.submit "Start", class: "btn btn-warning fw-bold text-white" %>
+                <!-- Use your existing route that posts to start_paper_quiz -->
+                <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do |f| %>
+                <%= hidden_field_tag :name, p.question_paper_name %>
+                <%= hidden_field_tag :year, p.question_paper_year %>
+                <%= hidden_field_tag :type, p.question_paper_type %>
+                <%= f.submit "Start", class: "btn btn-warning fw-bold text-white" %>
                 <% end %>
               </div>
             </div>
