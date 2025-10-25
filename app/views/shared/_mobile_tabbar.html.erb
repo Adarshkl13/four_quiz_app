@@ -15,17 +15,47 @@
       <% end %>
     </li>
 
-    <li>
-    <%= form_with url: start_daily_quiz_questions_path,
-                    method: :post,
-                    class: "mobile-topbar__form",
-                    local: true do %>
-        <button type="submit" class="mobile-topbar__link mobile-topbar__cta">
-        <i class="bi bi-lightning-charge"></i>
-        <span>Quick Quiz</span>
-        </button>
+    <!-- Quick Quiz (mobile) -->
+    <% if defined?(ENABLE_HINDI_QUIZ) && ENABLE_HINDI_QUIZ %>
+      <li class="dropdown">
+        <a class="mobile-topbar__link dropdown-toggle"
+          href="#"
+          id="quickQuizMobile"
+          role="button"
+          data-bs-toggle="dropdown"
+          aria-expanded="false">
+          <i class="bi bi-lightning-charge"></i>
+          <span>Quick Quiz</span>
+        </a>
+        <ul class="dropdown-menu dropdown-menu-end mobile-topbar__dropdown" aria-labelledby="quickQuizMobile">
+          <li>
+            <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true do %>
+              <%= hidden_field_tag :language, "English" %>
+              <button type="submit" class="dropdown-item">English</button>
+            <% end %>
+          </li>
+          <li>
+            <%= form_with url: start_daily_quiz_questions_path, method: :post, local: true do %>
+              <%= hidden_field_tag :language, "Hindi" %>
+              <button type="submit" class="dropdown-item">हिन्दी</button>
+            <% end %>
+          </li>
+        </ul>
+      </li>
+    <% else %>
+      <li>
+        <%= form_with url: start_daily_quiz_questions_path,
+                      method: :post,
+                      class: "mobile-topbar__form",
+                      local: true do %>
+          <button type="submit" class="mobile-topbar__link mobile-topbar__cta">
+            <i class="bi bi-lightning-charge"></i>
+            <span>Quick Quiz</span>
+          </button>
+        <% end %>
+      </li>
     <% end %>
-    </li>
+
 
 
     <li>

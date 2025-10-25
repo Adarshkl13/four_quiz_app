@@ -20,9 +20,10 @@ class QuestionsController < ApplicationController
     scope = Question.from_paper(
       name: params[:question_paper_name] || params[:name],
       year: params[:question_paper_year] || params[:year],
-      type: params[:question_paper_type] || params[:type]
+      type: params[:question_paper_type] || params[:type],
+      language: params[:language] || params[:question_langage_name]
     )
-
+    
     paper_questions = scope.order(:id)
     if paper_questions.blank?
       flash[:error] = "No questions found for the selected paper."
@@ -59,11 +60,9 @@ class QuestionsController < ApplicationController
       redirect_to root_path and return
     end
 
-    # ❌ Remove the old “expire if not today” block.
-    # We now allow taking a quiz from a previous day.
-    # Keep track of mode for the view if you use it:
-    @mode       = session[:paper_mode] ? 'paper' : 'daily'
-    @paper_meta = session[:paper_mode] ? (session[:paper_meta] || {}) : {}
+    @mode        = session[:paper_mode] ? 'paper' : 'daily'
+    @paper_meta  = session[:paper_mode] ? (session[:paper_meta] || {}) : {}
+    @language    = session[:quiz_language].presence || "English"
 
     @current_question_index = (params[:question_index].presence || 0).to_i
     @total_questions        = ids.size
@@ -71,11 +70,12 @@ class QuestionsController < ApplicationController
 
     qid = ids[@current_question_index]
     @current_question = Question.includes(:options, :correct_option).find_by(id: qid)
+
     if @current_question.nil?
       flash[:error] = "No more questions available."
       redirect_to root_path and return
     end
-end
+  end
 
   # ------------ CHECK ANSWER (AJAX/JSON) ------------
   def check_answer
@@ -202,48 +202,54 @@ end
   end
 
   # ===== DAILY QUIZ (Free: lifetime-limited; Premium: unlimited) =====
-def start_daily_quiz
-  unless current_user.can_start_daily_quiz_lifetime?
-    flash[:alert] = "You’ve used your free Daily Quiz. Go Premium for unlimited daily quizzes."
-    redirect_to pricing_payments_path and return
-  end
+  def start_daily_quiz
+      unless current_user.can_start_daily_quiz_lifetime?
+        flash[:alert] = "You’ve used your free Daily Quiz. Go Premium for unlimited daily quizzes."
+        redirect_to pricing_payments_path and return
+      end
 
-  # look back up to 7 days (today..6 days ago)
-  chosen_date = nil
-  questions   = nil
+      # Language selection from params (default English)
+      selected_lang = params[:language].presence || "English"
+      session[:quiz_language] = selected_lang
 
-  (0..6).each do |offset|
-    d = Date.current - offset
-    scope = Question.where(created_at: d.beginning_of_day..d.end_of_day).order(:id)
-    if scope.exists?
-      chosen_date = d
-      questions   = scope
-      break
+      # Look back up to 7 days for selected language
+      chosen_date = nil
+      questions   = nil
+
+      (0..6).each do |offset|
+        d = Date.current - offset
+        scope = Question.where(created_at: d.beginning_of_day..d.end_of_day)
+                        .where(question_langage_name: selected_lang)
+                        .order(:id)
+        if scope.exists?
+          chosen_date = d
+          questions   = scope
+          break
+        end
+      end
+
+      if questions.blank?
+        flash[:error] = "No #{selected_lang} daily quiz found for the last 7 days."
+        redirect_to root_path and return
+      end
+
+      ids = questions.ids
+      session[:quiz_question_ids] = ids
+      session[:quiz_count]        = ids.size
+      session[:quiz_started_at]   = Time.current.to_i
+      session[:quiz_date]         = chosen_date.to_s
+      session[:quiz_completed]    = false
+      session[:paper_mode]        = false
+
+      current_user.increment_daily_quiz_attempts!
+
+      flash[:success] = "Daily quiz (#{selected_lang}) for #{chosen_date.strftime('%B %d, %Y')} started!"
+      redirect_to take_quiz_questions_path(question_index: 0)
+    rescue => e
+      Rails.logger.error "start_daily_quiz error: #{e.class} - #{e.message}"
+      flash[:error] = "Unable to start quiz right now."
+      redirect_to root_path
     end
-  end
-
-  if questions.blank?
-    flash[:error] = "No daily quizzes found for the last 7 days."
-    redirect_to root_path and return
-  end
-
-  ids = questions.ids
-  session[:quiz_question_ids] = ids
-  session[:quiz_count]        = ids.size
-  session[:quiz_started_at]   = Time.current.to_i
-  session[:quiz_date]         = chosen_date.to_s  # <- remember the quiz's date
-  session[:quiz_completed]    = false
-  session[:paper_mode]        = false
-
-  current_user.increment_daily_quiz_attempts!
-
-  flash[:success] = "Daily quiz for #{chosen_date.strftime('%B %d, %Y')} started!"
-  redirect_to take_quiz_questions_path(question_index: 0)
-rescue => e
-  Rails.logger.error "start_daily_quiz error: #{e.class} - #{e.message}"
-  flash[:error] = "Unable to start quiz right now."
-  redirect_to root_path
-end
 
 
 
@@ -260,5 +266,6 @@ end
     session[:quiz_started_at]   = nil
     session[:quiz_date]         = nil
     session[:paper_mode]        = nil
+    session[:quiz_language]     = nil
   end
 end

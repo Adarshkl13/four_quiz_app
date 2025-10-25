@@ -158,19 +158,25 @@ class PdfImportService
 
   def save_question(ai)
     Question.transaction do
+      content = ai["question"].to_s
+
+      # Detect per-question language; fallback to file-level meta if needed
+      q_lang_name = guess_language(content)
+      q_lang_name = @meta[:question_langage_name] if q_lang_name.blank? && @meta[:question_langage_name].present?
+
       q = Question.create!(
-        content: ai["question"],
-        subject: ai["subject"],
-        topic: ai["topic"],
-        hint: ai["hint"],
-        explanation: ai["explanation"],
-        difficulty: ai["difficulty"],
-        source_tag: @meta[:source_tag],
-        question_paper_date: @meta[:question_paper_date],
-        question_paper_type: @meta[:question_paper_type],
-        question_paper_year: @meta[:question_paper_year],
-        question_paper_name: @meta[:question_paper_name],
-        question_langage_name: @meta[:question_langage_name]
+        content:               content,
+        subject:               ai["subject"],
+        topic:                 ai["topic"],
+        hint:                  ai["hint"],
+        explanation:           ai["explanation"],
+        difficulty:            ai["difficulty"],
+        source_tag:            @meta[:source_tag],
+        question_paper_date:   @meta[:question_paper_date],
+        question_paper_type:   @meta[:question_paper_type],
+        question_paper_year:   @meta[:question_paper_year],
+        question_paper_name:   @meta[:question_paper_name],
+        question_langage_name: q_lang_name
       )
 
       opts = (ai["options"] || []).first(4).map { |opt| q.options.create!(content: opt) }
@@ -182,6 +188,10 @@ class PdfImportService
       q.update!(correct_option: opts[idx])
       q
     end
+  end
+
+  def language_code_for(name)
+    { "Hindi" => "hi", "English" => "en" }[name] || "en"
   end
 
   def autofill_missing_metadata_from_text!(text)

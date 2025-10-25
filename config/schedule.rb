@@ -1,8 +1,12 @@
-# Log cron output here
 set :output, "log/cron.log"
-env :PATH, ENV["PATH"]    # ensure your PATH is available to cron
+env :PATH, ENV["PATH"]
 
-# Run your existing bulk generator every day at 5:00 AM (server local time)
 every 1.day, at: "5:00 am" do
   rake "questions:generate_bulk"
+end
+
+if ENABLE_HINDI_QUIZ
+  every 1.day, at: "5:30 am" do
+    rake "questions:generate_hindi"
+  end
 end

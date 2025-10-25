@@ -14,15 +14,16 @@ class Question < ApplicationRecord
     rel = rel.where(question_paper_name: opts[:name]) if opts[:name].present?
     rel = rel.where(question_paper_year:  opts[:year]) if opts[:year].present?
     rel = rel.where(question_paper_type:  opts[:type]) if opts[:type].present?
+    rel = rel.where(question_langage_name: opts[:language]) if opts[:language].present?
     rel
   }
 
   # Distinct list for the “Question Papers” page
   def self.available_papers
-    select(:question_paper_name, :question_paper_year, :question_paper_type)
+    select(:question_paper_name, :question_paper_year, :question_paper_type, :question_langage_name)
       .where.not(question_paper_name: nil)
       .distinct
-      .order(question_paper_year: :desc, question_paper_name: :asc)
+      .order(question_paper_year: :desc, question_paper_name: :asc, question_langage_name: :asc)
   end
 
   def add_option(content:, correct: false)
