@@ -126,6 +126,7 @@ GEM
     error_highlight (0.7.0)
     erubi (1.13.1)
     ffi (1.17.2-arm64-darwin)
+    ffi (1.17.2-x86_64-linux-gnu)
     globalid (1.3.0)
       activesupport (>= 6.1)
     hashery (2.1.2)
@@ -173,6 +174,8 @@ GEM
     nio4r (2.7.5)
     nokogiri (1.18.10-arm64-darwin)
       racc (~> 1.4)
+    nokogiri (1.18.10-x86_64-linux-gnu)
+      racc (~> 1.4)
     orm_adapter (0.5.0)
     parallel (1.27.0)
     parser (3.3.10.0)
@@ -185,6 +188,7 @@ GEM
       ruby-rc4
       ttfunk
     pg (1.6.2-arm64-darwin)
+    pg (1.6.2-x86_64-linux)
     popper_js (2.11.8)
     pp (0.6.3)
       prettyprint
@@ -342,6 +346,7 @@ GEM
 
 PLATFORMS
   arm64-darwin-24
+  x86_64-linux
 
 DEPENDENCIES
   bootsnap
@@ -371,5 +376,8 @@ DEPENDENCIES
   web-console
   whenever
 
+RUBY VERSION
+   ruby 3.3.9p170
+
 BUNDLED WITH
-   2.3.27
+   2.5.22
