@@ -2,6 +2,7 @@
 source "https://rubygems.org"
 
 gem "rails", "~> 7.2.2", ">= 7.2.2.2"
+ruby "3.1.2"
 gem "sprockets-rails"
 gem "pg", "~> 1.1"
 gem "puma", ">= 5.0"
@@ -16,6 +17,8 @@ gem "bootstrap", "~> 5.3"
 gem "devise"
 gem "tzinfo-data", platforms: %i[mswin mswin64 mingw x64_mingw jruby]
 gem "bootsnap", require: false
+gem "nokogiri", "~> 1.16"
+
 
 group :development, :test do
   gem "debug", platforms: %i[mri mswin mswin64 mingw x64_mingw], require: "debug/prelude"
