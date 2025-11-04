@@ -17,14 +17,36 @@ class QuestionsController < ApplicationController
       redirect_to pricing_payments_path and return
     end
 
-    scope = Question.from_paper(
-      name: params[:question_paper_name] || params[:name],
-      year: params[:question_paper_year] || params[:year],
-      type: params[:question_paper_type] || params[:type],
-      language: params[:language] || params[:question_langage_name]
-    )
-    
-    paper_questions = scope.order(:id)
+    sel_name = params[:question_paper_name] || params[:name]
+    sel_year = params[:question_paper_year] || params[:year]
+    sel_type = params[:question_paper_type] || params[:type]
+    sel_lang = params[:language] || params[:question_langage_name]
+
+    # Randomize ONLY for Top 100 / Top 200 sets (both EN & HI)
+    if ["Top 100 Questions", "Top 200 Questions"].include?(sel_type)
+      # We store all “Top” questions as type = "Top 200 Questions"; 100 just limits count.
+      base_type = "Top 200 Questions"
+      limit_n   = sel_type == "Top 100 Questions" ? 100 : 200
+
+      # RANDOM() for Postgres, RAND() for MySQL
+      random_fn = ActiveRecord::Base.connection.adapter_name.downcase.include?("mysql") ? "RAND()" : "RANDOM()"
+
+      paper_questions = Question
+        .where(question_paper_type: base_type)
+        .where(question_langage_name: sel_lang.presence || "English")
+        .order(Arel.sql(random_fn))       # <<< only top sets are randomized
+        .limit(limit_n)
+    else
+      # All other imported papers keep their original (stable) order
+      scope = Question.from_paper(
+        name:     sel_name,
+        year:     sel_year,
+        type:     sel_type,
+        language: sel_lang
+      )
+      paper_questions = scope.order(:id)
+    end
+
     if paper_questions.blank?
       flash[:error] = "No questions found for the selected paper."
       redirect_to questions_papers_path and return
@@ -43,6 +65,7 @@ class QuestionsController < ApplicationController
     flash[:success] = "Question Paper started!"
     redirect_to take_quiz_questions_path(question_index: 0)
   end
+
 
   # Backward-compatible endpoint used by your form (maps to start_paper)
   def start_paper_quiz

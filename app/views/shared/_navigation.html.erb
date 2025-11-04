@@ -2,8 +2,8 @@
   <div class="container-fluid px-0 px-md-3">
     
   <%= link_to root_path, class: "navbar-brand ms-0 ms-md-3" do %>
-  <%= image_tag "Group 129.png", alt: "UPSC Core Logo", class: "small-logo" %>
-<% end %>
+  <%= image_tag(ENV['WEBSITE_LOGO'], alt: "Site Logo", class: "small-logo") %>
+    <% end %>
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
       <span class="navbar-toggler-icon"></span>

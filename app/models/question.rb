@@ -18,6 +18,10 @@ class Question < ApplicationRecord
     rel
   }
 
+  scope :top_set, ->(type:, language:) {
+  where(question_paper_type: type, question_langage_name: language).order(:id)
+}
+
   # Distinct list for the “Question Papers” page
   def self.available_papers
     select(:question_paper_name, :question_paper_year, :question_paper_type, :question_langage_name)

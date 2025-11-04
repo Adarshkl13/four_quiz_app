@@ -1,6 +1,100 @@
 <section class="py-4">
   <div class="container">
-    <h3 class="fw-bold mb-4">Question Papers</h3>
+    <h3 class="fw-bold mb-3">Top Question Sets</h3>
+
+    <div class="row g-3 mb-4">
+      <!-- EN: Top 100 -->
+      <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+          <div class="card-body d-flex flex-column">
+            <div class="mb-2">
+              <span class="badge bg-warning text-dark"><%= Time.current.year %></span>
+              <span class="badge bg-dark text-white ms-2">English</span>
+            </div>
+            <h5 class="fw-semibold mb-1"><%=ENV["TOP_100_ENGLISH_QUESTION"]%></h5>
+            <small class="text-muted mb-3">Frequently asked, high-yield topics.</small>
+
+            <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do %>
+              <%= hidden_field_tag :name, "UPSC Top 100 Questions" %>
+              <%= hidden_field_tag :year, Time.current.year %>
+              <%= hidden_field_tag :type, "Top 100 Questions" %>
+              <%= hidden_field_tag :language, "English" %>
+              <button class="btn btn-warning fw-bold text-white">Start</button>
+            <% end %>
+          </div>
+        </div>
+      </div>
+
+      <!-- EN: Top 200 -->
+      <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+          <div class="card-body d-flex flex-column">
+            <div class="mb-2">
+              <span class="badge bg-warning text-dark"><%= Time.current.year %></span>
+              <span class="badge bg-dark text-white ms-2">English</span>
+            </div>
+            <h5 class="fw-semibold mb-1"><%=ENV["TOP_200_ENGLISH_QUESTION"]%></h5>
+            <small class="text-muted mb-3">Most repeated & exam favourites.</small>
+
+            <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do %>
+              <%= hidden_field_tag :name, "UPSC Top 200 Questions" %>
+              <%= hidden_field_tag :year, Time.current.year %>
+              <%= hidden_field_tag :type, "Top 200 Questions" %>
+              <%= hidden_field_tag :language, "English" %>
+              <button class="btn btn-warning fw-bold text-white">Start</button>
+            <% end %>
+          </div>
+        </div>
+      </div>
+
+      <% if ENABLE_HINDI_QUIZ %>
+        <!-- HI: Top 100 -->
+        <div class="col-md-6">
+          <div class="card shadow-sm h-100">
+            <div class="card-body d-flex flex-column">
+              <div class="mb-2">
+                <span class="badge bg-warning text-dark"><%= Time.current.year %></span>
+                <span class="badge bg-dark text-white ms-2">हिन्दी</span>
+              </div>
+              <h5 class="fw-semibold mb-1"><%=ENV["TOP_100_HINDI_QUESTION"]%></h5>
+              <small class="text-muted mb-3">बार-बार पूछे जाने वाले प्रश्न।</small>
+
+              <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do %>
+                <%= hidden_field_tag :name, "UPSC शीर्ष 100 प्रश्न" %>
+                <%= hidden_field_tag :year, Time.current.year %>
+                <%= hidden_field_tag :type, "Top 100 Questions" %>
+                <%= hidden_field_tag :language, "Hindi" %>
+                <button class="btn btn-warning fw-bold text-white">Start</button>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <!-- HI: Top 200 -->
+        <div class="col-md-6">
+          <div class="card shadow-sm h-100">
+            <div class="card-body d-flex flex-column">
+              <div class="mb-2">
+                <span class="badge bg-warning text-dark"><%= Time.current.year %></span>
+                <span class="badge bg-dark text-white ms-2">हिन्दी</span>
+              </div>
+              <h5 class="fw-semibold mb-1"><%=ENV["TOP_200_HINDI_QUESTION"]%></h5>
+              <small class="text-muted mb-3">उच्च-उपज, बार-बार पूछे गए।</small>
+
+              <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do %>
+                <%= hidden_field_tag :name, "UPSC शीर्ष 200 प्रश्न" %>
+                <%= hidden_field_tag :year, Time.current.year %>
+                <%= hidden_field_tag :type, "Top 200 Questions" %>
+                <%= hidden_field_tag :language, "Hindi" %>
+                <button class="btn btn-warning fw-bold text-white">Start</button>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <h3 class="fw-bold mb-3">Question Papers</h3>
 
     <% if @papers.blank? %>
       <div class="alert alert-info">No imported papers yet.</div>
@@ -14,22 +108,21 @@
                   <span class="badge bg-warning text-dark"><%= p.question_paper_year %></span>
                 </div>
                 <h5 class="fw-semibold mb-1">
-                <%= p.question_paper_name %>
-                <% if p.question_langage_name.present? %>
+                  <%= p.question_paper_name %>
+                  <% if p.question_langage_name.present? %>
                     <span class="text-muted small">(<%= p.question_langage_name %>)</span>
-                <% end %>
+                  <% end %>
                 </h5>
-                <small class="text-muted">
+                <small class="text-muted mb-3">
                   <%= p.try(:questions_count) || "" %> Start a quiz using this paper
                 </small>
 
-                <!-- Use your existing route that posts to start_paper_quiz -->
-                <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do |f| %>
-                <%= hidden_field_tag :name, p.question_paper_name %>
-                <%= hidden_field_tag :year, p.question_paper_year %>
-                <%= hidden_field_tag :type, p.question_paper_type %>
-                <%= hidden_field_tag :language, p.question_langage_name %>
-                <%= f.submit "Start", class: "btn btn-warning fw-bold text-white" %>
+                <%= form_with url: start_paper_quiz_questions_path, method: :post, local: true do %>
+                  <%= hidden_field_tag :name,     p.question_paper_name %>
+                  <%= hidden_field_tag :year,     p.question_paper_year %>
+                  <%= hidden_field_tag :type,     p.question_paper_type %>
+                  <%= hidden_field_tag :language, p.question_langage_name %>
+                  <button class="btn btn-warning fw-bold text-white">Start</button>
                 <% end %>
               </div>
             </div>

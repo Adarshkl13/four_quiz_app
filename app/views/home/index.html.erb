@@ -2,17 +2,23 @@
   <div class="container-fluid">
     <div class="row align-items-center text-center text-lg-start">
       <div class="col-lg-6 px-0 px-md-5">
-        <h1 class="main-heading display-3 fw-bold mb-4 ms-0 ms-md-5">
-          Your UPSC <br> journey starts here <br> Clear Prelims
-        </h1>
+        <h2 class="main-heading display-3 fw-bold mb-4 ms-0 ms-md-5">
+          <%= ENV['WEBSITE_TITLE'] %>
+        </h2>
+
         <p class="sub-heading fs-4 mb-4 ms-0 ms-md-5">
-          Simplify your UPSC prep with focused, concept-based Questions.
+          <%= ENV['WEBSITE_SUB_TITLE']%>
         </p>
 
         <div class="d-flex flex-column flex-sm-row align-items-center gap-3 ms-0 ms-md-5">
-          <%= link_to "Start solving", "#",  class: "btn btn-warning btn-lg px-5 py-3 fw-bold text-white shadow-sm", data: { bs_toggle: "modal", bs_target: "#startSolvingModal" } %>
+          <%= link_to "Start solving", "#", class: "btn btn-warning btn-lg px-5 py-3 fw-bold text-white shadow-sm", data: { bs_toggle: "modal", bs_target: "#startSolvingModal" } %>
           <a href="#" class="know-more-link d-flex align-items-center gap-2 text-warning fw-semibold fs-5">
-            <span>Know more</span><i class="bi bi-chevron-down"></i>
+            <% if user_signed_in? && !current_user.premium? %>
+            <%= link_to pricing_payments_path, class: "know-more-link d-flex align-items-center gap-2 text-warning fw-semibold fs-5" do %>
+              <span>Go Premium</span>
+              <i class="bi bi-chevron-down"></i>
+            <% end %>
+            <% end %>
           </a>
         </div>
       </div>
@@ -25,3 +31,5 @@
 </section>
 
 <%= render 'modals/start_solving_modal' %>
+
+

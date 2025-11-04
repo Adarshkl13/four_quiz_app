@@ -40,6 +40,10 @@ Rails.application.routes.draw do
   # Contact
   resources :contacts, only: [:new, :create]
   get "/contact", to: "contacts#new", as: :contact
+  get "/about_cetzone", to: "home#about_cetzone", as: :about_cetzone
+  get "/privacy_policy_cetzone", to: "home#privacy_policy_cetzone", as: :privacy_policy_cetzone
+  get "/terms_of_service_cetzone", to: "home#terms_of_service_cetzone", as: :terms_of_service_cetzone
+
 
   # Rails/PWA health
   get "up"              => "rails/health#show", as: :rails_health_check
