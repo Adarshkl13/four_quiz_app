@@ -2,7 +2,7 @@
   <div class="row g-0 flex-fill">
     <!-- LEFT: form -->
     <div class="col-12 col-lg-6 d-flex flex-column justify-content-center align-items-center text-center px-4">
-      <%= image_tag "Group 129.png", alt: "UPSC Core Logo", class: "main-logo mb-4" %>
+      <%= image_tag(ENV['WEBSITE_LOGO'], alt: "Site Logo",class: "main-logo mb-4") %>
       <h2 class="mb-1">Join UPSC Core!</h2>
       <p class="mb-4">Create your account to get started.</p>
 
@@ -29,8 +29,8 @@
 
         <!-- BUTTONS: one line, equal widths -->
         <div class="btn-row mt-3">
-          <%= f.submit "Signup", class: "btn btn-warning btn-lg" %>
           <%= link_to "Login", new_session_path(resource_name), class: "btn btn-outline-warning btn-lg" %>
+          <%= f.submit "Signup", class: "btn btn-warning btn-lg" %>
         </div>
       <% end %> <!-- close form -->
     </div>      <!-- close left col -->
@@ -77,5 +77,25 @@
     padding-top: 15px !important;
   }
 }
+  
+/* Adjust the UPSC Core logo sizing */
+.main-logo {
+  max-width: 180px;       /* limit the max width */
+  height: auto;           /* keep proportions */
+  margin-bottom: 1rem;    /* spacing below logo */
+}
+
+@media (max-width: 992px) {
+  .main-logo {
+    max-width: 140px;     /* smaller on tablets */
+  }
+}
+
+@media (max-width: 576px) {
+  .main-logo {
+    max-width: 120px;     /* even smaller on mobile */
+  }
+}
+
 
 </style>

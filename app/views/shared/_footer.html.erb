@@ -7,32 +7,36 @@
         <%= link_to "About", about_path, class: "footer-link me-3" %>
         <%= link_to "Privacy Policy", privacy_policy_path, class: "footer-link me-3" %>
         <%= link_to "Terms", terms_of_service_path, class: "footer-link" %>
-        <% if user_signed_in? && !current_user.premium? %>
-        <li class="nav-item"><%= link_to "Go Premium ₹44", pricing_payments_path, class: "btn btn-warning rounded-pill px-4 text-white fw-semibold" %></li>
-        <% end %>
       </div>
 
       <!-- Right: Social Icons -->
       <div class="col-12 col-md-6 d-flex justify-content-center justify-content-md-end">
-        <a href="https://www.instagram.com/UPSCCore/" target="_blank" class="social-link me-3" aria-label="Instagram">
+        <a href="<%= ENV['WEBSITE_INSTAGRAM_URL'] %>" target="_blank" class="social-link me-3" aria-label="Instagram">
           <i class="bi bi-instagram"></i>
         </a>
-        <a href="https://x.com/UPSCCore" target="_blank" class="social-link me-3" aria-label="Twitter">
+        <a href="<%= ENV['WEBSITE_TWITTER_URL'] %>" target="_blank" class="social-link me-3" aria-label="Twitter">
           <i class="bi bi-twitter-x"></i>
         </a>
-        <a href="https://www.linkedin.com/company/UPSCCore" target="_blank" class="social-link" aria-label="LinkedIn">
+        <a href="<%= ENV['WEBSITE_LINKEDIN_URL'] %>" target="_blank" class="social-link" aria-label="LinkedIn">
           <i class="bi bi-linkedin"></i>
         </a>
       </div>
-
     </div>
+
+    <!-- Centered Premium Button -->
+    <% if user_signed_in? && !current_user.premium? %>
+      <div class="text-center mt-3">
+        <%= link_to "Go Premium ₹44", pricing_payments_path, class: "btn btn-warning rounded-pill px-4 text-white fw-semibold" %>
+      </div>
+    <% end %>
 
     <!-- Bottom Text -->
     <div class="text-center mt-3 small text-muted">
-      © <%= Time.current.year %> <strong>UPSC Core</strong> — Empowering UPSC & Competitive Exam Preparation
+      © <%= Time.current.year %> <strong><%= ENV['WEBSITE_FOOTER_TEXT'] %></strong>
     </div>
   </div>
 </footer>
+
 
 <style>
 .footer {

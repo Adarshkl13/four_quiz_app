@@ -2,7 +2,7 @@
 <div class="row g-0 flex-fill">
     <!-- LEFT: form -->
     <div class="col-12 col-lg-6 d-flex flex-column justify-content-center align-items-center text-center px-2">
-      <%= image_tag "Group 129.png", alt: "UPSC Core Logo", class: "main-logo mb-4" %>
+      <%= image_tag(ENV['WEBSITE_LOGO'], alt: "Site Logo",class: "main-logo mb-4") %>
       <h2 class="mb-1">Welcome back!</h2>
       <p class="mb-4">Please login/Signup to your account.</p>
 
@@ -29,8 +29,9 @@
 
         <!-- BUTTONS: always one line -->
         <div class="btn-row mt-3">
+        <%= link_to "Signup", new_registration_path(resource_name), class: "btn btn-outline-warning btn-lg" %>
           <%= f.submit "Login", class: "btn btn-warning btn-lg" %>
-          <%= link_to "Signup", new_registration_path(resource_name), class: "btn btn-outline-warning btn-lg" %>
+          
         </div>
       <% end %>   <!-- ✅ CLOSE THE FORM -->
     </div>        <!-- ✅ CLOSE LEFT COLUMN -->
@@ -74,6 +75,25 @@
 @media (max-width: 768px) {
   .auth-page {
     padding-top: 15px !important;
+  }
+}
+
+/* Adjust the UPSC Core logo sizing */
+.main-logo {
+  max-width: 180px;       /* limit the max width */
+  height: auto;           /* keep proportions */
+  margin-bottom: 1rem;    /* spacing below logo */
+}
+
+@media (max-width: 992px) {
+  .main-logo {
+    max-width: 140px;     /* smaller on tablets */
+  }
+}
+
+@media (max-width: 576px) {
+  .main-logo {
+    max-width: 120px;     /* even smaller on mobile */
   }
 }
 

@@ -8,10 +8,35 @@
             <div class="d-flex justify-content-between align-items-center mb-2">
               <div>
                 <% if @mode == 'paper' %>
+                  <% paper_type = @current_question.question_paper_type.to_s %>
+                  <% lang = (@current_question.question_langage_name.presence ||
+                            session.dig(:paper_meta, :language) ||
+                            "English") %>
+
+                  <% # Determine title using ENV variables %>
+                  <% title =
+                      if ["Top 100 Questions", "Top 200 Questions"].include?(paper_type)
+                        if lang == "Hindi"
+                          paper_type == "Top 100 Questions" ? ENV["TOP_Q100_HINDI_QUESTION"] : ENV["TOP_Q200_HINDI_QUESTION"]
+                        else
+                          paper_type == "Top 100 Questions" ? ENV["TOP_Q100_ENGLISH_QUESTION"] : ENV["TOP_Q200_ENGLISH_QUESTION"]
+                        end
+                      else
+                        (@current_question.question_paper_name.presence ||
+                        session.dig(:paper_meta, :name) ||
+                        "Question Paper")
+                      end %>
+
+                  <% year_to_show =
+                      (session.dig(:paper_meta, :year).presence ||
+                      @current_question.question_paper_year.presence ||
+                      Time.current.year) %>
+
                   <h6 class="text-muted">
-                    <span class="badge bg-warning text-dark"><%= @current_question.question_paper_year %></span>
-                    <small class="fw-semibold mb-1"><%= @current_question.question_paper_name %></small>
+                    <span class="badge bg-warning text-dark"><%= year_to_show %></span>
+                    <small class="fw-semibold mb-1"><%= title %></small>
                   </h6>
+
                 <% else %>
                   <h6 class="mb-0 fw-semibold">Daily Quiz - <%= Date.current.strftime("%B %d, %Y") %></h6>
                   <small class="text-muted">Question <%= @current_question_index + 1 %> of <%= @total_questions %></small>

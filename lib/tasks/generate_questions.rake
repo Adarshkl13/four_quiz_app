@@ -2,19 +2,11 @@
 namespace :questions do
   desc "Generate a fixed number of questions in small batches (idempotent-ish with dedupe)"
   task generate_bulk: :environment do
-    target_per_run = 40                # <<< generate exactly 100 per run
-    batch_size     = 2                   # request per API call
-    topics = [
-      "Indian Polity and Governance",
-      "History and Culture",
-      "Geography",
-      "Economics and Social Development",
-      "Science and Technology",
-      "Environment and Ecology",
-      "Current Affairs",
-      "Art and Culture"
-    ]
-    papers = ["Paper I – General Studies", "Paper II – CSAT"]
+    target_per_run = ENV["QUESTION_TARGET_PER_RUN"].to_i
+    batch_size     = ENV["QUESTION_BATCH_SIZE"].to_i
+
+    topics = ENV["QUESTION_TOPICS"]&.split(",")&.map(&:strip)
+    papers = ENV["QUESTION_PAPERS"]&.split(",")&.map(&:strip)
 
     puts "Starting bulk question generation..."
     puts "Target: #{target_per_run} questions (batch size #{batch_size})"

@@ -16,20 +16,10 @@ namespace :questions do
     end
 
     service         = QuestionGeneratorService.new(api_key)
-    target_per_run  = 20
-    batch_size      = 2
-    topics = [
-      "भारतीय राजव्यवस्था और शासन",
-      "इतिहास और संस्कृति",
-      "भूगोल",
-      "अर्थव्यवस्था और सामाजिक विकास",
-      "विज्ञान और प्रौद्योगिकी",
-      "पर्यावरण और पारिस्थितिकी",
-      "समसामयिक घटनाएँ",
-      "कला और संस्कृति"
-    ]
-    paper = "Paper I – General Studies (Hindi)"
-
+    target_per_run  = ENV["HINDI_QUESTION_TARGET_PER_RUN"].to_i
+    batch_size      = ENV["HINDI_QUESTION_BATCH_SIZE"].to_i
+    topics          = ENV["HINDI_QUESTION_TOPICS"]&.split(",")&.map(&:strip)
+    paper           = ENV["HINDI_QUESTION_PAPER"]
     total_saved = 0
     batch_num   = 0
 
