@@ -38,11 +38,24 @@
           <%= f.password_field :password_confirmation, autocomplete: "new-password", class: "form-control" %>
         </div>
 
-        <div class="mb-3 text-start">
-          <%= f.label :current_password, "Current Password", class: "form-label" %>
-          <small class="text-muted d-block mb-1">(required to confirm your changes)</small>
-          <%= f.password_field :current_password, autocomplete: "current-password", class: "form-control" %>
-        </div>
+        <% if resource.provider.present? && resource.encrypted_password.blank? %>
+          <!-- Google user, first time setting a password: no current password needed -->
+          <div class="alert alert-info text-start py-2">
+            You signed up with Google, so <strong>no current password</strong> is required.
+            If you enter a <em>New Password</em> above, we’ll set one for your account.
+            <%= link_to "Or set password via email",
+                        new_password_path(resource_name, email: resource.email),
+                        class: "ms-1" %>
+          </div>
+        <% else %>
+          <!-- Email/password user OR Google user who already has a password -->
+          <div class="mb-3 text-start">
+            <%= f.label :current_password, "Current Password", class: "form-label" %>
+            <small class="text-muted d-block mb-1">(required to confirm your changes)</small>
+            <%= f.password_field :current_password, autocomplete: "current-password", class: "form-control" %>
+          </div>
+        <% end %>
+
 
         <!-- actions -->
         <div class="btn-row mt-3">
@@ -75,7 +88,20 @@
         </div>
       </div>
 
-
+     <!-- Sign-out Card -->
+      <div class="card shadow-sm mt-3 border-0 w-100" style="max-width:480px;">
+        <div class="card-body text-start">
+          <h5 class="mb-2 fw-semibold">Sign out</h5>
+          <p class="text-muted mb-3">
+            Log out of your account on this device.
+          </p>
+          <%= button_to "Log out",
+                        destroy_user_session_path,
+                        method: :delete,
+                        data: { turbo_confirm: "Log out now?" },
+                        class: "btn btn-outline-danger w-100" %>
+        </div>
+      </div>
 
 
       <!-- Danger zone -->

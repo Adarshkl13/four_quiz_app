@@ -1,6 +1,7 @@
 class User < ApplicationRecord
   devise :database_authenticatable, :registerable,
-         :recoverable, :rememberable, :validatable
+       :recoverable, :rememberable, :validatable,
+       :omniauthable, omniauth_providers: [:google_oauth2]
 
   has_many :user_attempts, dependent: :destroy
   has_many :attempted_questions, through: :user_attempts, source: :question
@@ -49,6 +50,34 @@ class User < ApplicationRecord
   def premium_expires_on
     premium_expires_at&.to_date
   end
+
+  # === Google OAuth integration ===
+  def self.from_omniauth(auth)
+    email = auth.info.email.to_s.downcase
+
+    # Already linked?
+    if (user = find_by(provider: auth.provider, uid: auth.uid))
+      return user
+    end
+
+    # Link by email if present
+    if (user = find_by(email: email))
+      user.update(provider: auth.provider, uid: auth.uid) if user.provider.blank? || user.uid.blank?
+      return user
+    end
+
+    # Create Google-only user (no local password yet)
+    create!(
+      email: email,
+      provider: auth.provider,
+      uid: auth.uid
+    )
+  end
+
+  def password_required?
+    provider.nil? && super
+  end
+
 
 end
 
