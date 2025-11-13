@@ -51,3 +51,8 @@ ENV["TOP_Q100_ENGLISH_QUESTION"] = "Top UPSC Questions"
 ENV["TOP_Q200_ENGLISH_QUESTION"] = "Top UPSC Questions"
 ENV["TOP_Q100_HINDI_QUESTION"] = "UPSC शीर्ष प्रश्न"
 ENV["TOP_Q200_HINDI_QUESTION"] = "UPSC शीर्ष रश्न"
+
+
+ENV["ABOUT_PAGE"] = "about_path"
+ENV["PRIVACY_POLICY_PAGE"] = "privacy_policy_path"
+ENV["TERMS_OF_SERVICE_PAGE"] = "terms_of_service_path"
