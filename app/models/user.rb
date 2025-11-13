@@ -78,6 +78,21 @@ class User < ApplicationRecord
     provider.nil? && super
   end
 
+  def start_new_session!
+    update!(current_session_token: SecureRandom.hex(16))
+  end
+
+  # Check if the token in session is the same as in DB
+  def session_valid?(token)
+    current_session_token.present? && current_session_token == token
+  end
+
+  alias_method :premium?, :premium_active?
+
+  # Optional: if you only want this check for paid users
+  def paid_user?
+    premium?
+  end
+
 
 end
-

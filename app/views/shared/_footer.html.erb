@@ -4,9 +4,9 @@
       
       <!-- Left: Navigation Links -->
       <div class="col-12 col-md-6 d-flex flex-wrap justify-content-center justify-content-md-start text-center text-md-start mb-3 mb-md-0">
-        <%= link_to "About", about_path, class: "footer-link me-3" %>
-        <%= link_to "Privacy Policy", privacy_policy_path, class: "footer-link me-3" %>
-        <%= link_to "Terms", terms_of_service_path, class: "footer-link" %>
+        <%= link_to "About", send(ENV["ABOUT_PAGE"]), class: "footer-link me-3" %>
+        <%= link_to "Privacy Policy", send(ENV["PRIVACY_POLICY_PAGE"]), class: "footer-link me-3" %>
+        <%= link_to "Terms", send(ENV["TERMS_OF_SERVICE_PAGE"]), class: "footer-link" %>
       </div>
 
       <!-- Right: Social Icons -->
