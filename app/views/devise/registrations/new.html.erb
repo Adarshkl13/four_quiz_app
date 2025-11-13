@@ -33,6 +33,24 @@
           <%= f.submit "Signup", class: "btn btn-warning btn-lg" %>
         </div>
       <% end %> <!-- close form -->
+      <div class="oauth-row mt-3" style="max-width:400px; width:100%;">
+      <div class="or-sep my-2 d-flex align-items-center">
+        <hr class="flex-grow-1 m-0">
+        <span class="px-2 text-muted" style="font-size: 0.9rem;">or</span>
+        <hr class="flex-grow-1 m-0">
+      </div>
+
+      <%= button_to user_google_oauth2_omniauth_authorize_path,
+                    method: :post,
+                    data: { turbo: false },
+                    class: "btn btn-light btn-google w-100 d-flex align-items-center justify-content-center gap-2",
+                    style: "border:1px solid #ddd; padding:10px 14px;" do %>
+        <%= image_tag 'google_outh.png',
+                      alt: 'Google',
+                      style: 'width:20px;height:20px;border-radius:50%;' %>
+        <span style="font-weight:600;">Continue with Google</span>
+      <% end %>
+      </div>
     </div>      <!-- close left col -->
 
     <!-- RIGHT: illustration -->
