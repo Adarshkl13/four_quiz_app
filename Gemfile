@@ -18,7 +18,7 @@ gem "bootstrap", "~> 5.3"
 gem "devise"
 gem "tzinfo-data", platforms: %i[mswin mswin64 mingw x64_mingw jruby]
 gem "bootsnap", require: false
-gem "nokogiri", "~> 1.16"
+gem "nokogiri", "~> 1.19"
 gem 'omniauth'
 gem 'omniauth-google-oauth2'
 gem 'omniauth-rails_csrf_protection'
